@@ -25,12 +25,12 @@ final class AppDb extends SQLiteOpenHelper {
         byte[] embedding;
     }
 
-    AppDb(Context context) { super(context, "personal_ai.db", null, 2); }
+    AppDb(Context context) { super(context, "personal_ai.db", null, 3); }
 
     @Override public void onConfigure(SQLiteDatabase db) { db.setForeignKeyConstraintsEnabled(true); }
 
     @Override public void onCreate(SQLiteDatabase db) {
-        db.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)");
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX messages_conversation_idx ON messages(conversation_id, id)");
         db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)");
@@ -40,6 +40,7 @@ final class AppDb extends SQLiteOpenHelper {
     }
     @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE memories ADD COLUMN embedding BLOB");
+        if (oldVersion < 3) db.execSQL("ALTER TABLE conversations ADD COLUMN embedding BLOB");
     }
 
     String createConversation() {
@@ -201,6 +202,7 @@ final class AppDb extends SQLiteOpenHelper {
         if (latestMessageId(conversationId) != expectedLatestMessageId) return false;
         ContentValues values = new ContentValues();
         values.put("summary", summary == null ? "" : summary);
+        values.putNull("embedding");
         return getWritableDatabase().update("conversations", values,
                 "id=?", new String[]{conversationId}) > 0;
     }
@@ -208,6 +210,85 @@ final class AppDb extends SQLiteOpenHelper {
     void setSummary(String conversationId, String summary) {
         ContentValues v = new ContentValues(); v.put("summary", summary);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{conversationId});
+    }
+
+    void setConversationEmbedding(String conversationId, float[] vector) {
+        if (vector == null || vector.length == 0) return;
+        ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vector) bytes.putFloat(value);
+        ContentValues values = new ContentValues();
+        values.put("embedding", bytes.array());
+        getWritableDatabase().update("conversations", values, "id=?", new String[]{conversationId});
+    }
+
+    String relevantConversationSummaries(String prompt, float[] queryEmbedding) {
+        java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
+        final java.util.ArrayList<String> matches = new java.util.ArrayList<>();
+        final java.util.ArrayList<Float> scores = new java.util.ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,title,summary,pinned,embedding FROM conversations WHERE summary IS NOT NULL AND summary<>'' ORDER BY updated_at DESC LIMIT 150",
+                null)) {
+            while (c.moveToNext()) {
+                String summary = c.getString(2);
+                java.util.Set<String> summaryTokens = MemoryDeduplicator.tokens(summary);
+                int overlap = 0;
+                for (String token : summaryTokens) if (queryTokens.contains(token)) overlap++;
+                float semantic = cosineSimilarity(c.isNull(4) ? null : c.getBlob(4), queryEmbedding);
+                boolean semanticMatch = semantic >= 0.28f;
+                boolean pinned = c.getInt(3) != 0;
+                if (!pinned && overlap == 0 && !semanticMatch) continue;
+                String title = c.getString(1);
+                String line = "- [" + (title == null ? "Previous conversation" : title) + "] " + summary;
+                matches.add(line);
+                scores.add((pinned ? 2000f : 0f) + overlap * 80f + (semanticMatch ? semantic * 1000f : 0f));
+            }
+        }
+        java.util.ArrayList<Integer> order = new java.util.ArrayList<>();
+        for (int i = 0; i < matches.size(); i++) order.add(i);
+        java.util.Collections.sort(order, (a, b) -> Float.compare(scores.get(b), scores.get(a)));
+        StringBuilder result = new StringBuilder();
+        for (int index : order) {
+            if (result.length() > 1600) break;
+            String line = matches.get(index);
+            if (result.length() > 0) result.append("\n");
+            result.append(line);
+        }
+        return result.toString();
+    }
+
+    String searchMessagesAcrossConversations(String prompt, String excludedConversationId, int limit) {
+        java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
+        if (queryTokens.isEmpty() || limit <= 0) return "";
+        final java.util.ArrayList<String> candidates = new java.util.ArrayList<>();
+        final java.util.ArrayList<Integer> scores = new java.util.ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT c.title,m.role,m.content,m.created_at FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.conversation_id<>? ORDER BY m.id DESC LIMIT 600",
+                new String[]{excludedConversationId == null ? "" : excludedConversationId})) {
+            while (c.moveToNext()) {
+                String content = c.getString(2);
+                java.util.Set<String> tokens = MemoryDeduplicator.tokens(content);
+                int overlap = 0;
+                for (String token : tokens) if (queryTokens.contains(token)) overlap++;
+                if (overlap == 0) continue;
+                String title = c.getString(0);
+                String role = c.getString(1);
+                String snippet = TokenEstimator.limit(content, 100);
+                candidates.add("- [" + (title == null ? "Previous chat" : title) + "] " + role + ": " + snippet);
+                scores.add(overlap * 100 + (int) (100.0 * overlap / Math.max(1, tokens.size())));
+            }
+        }
+        java.util.ArrayList<Integer> order = new java.util.ArrayList<>();
+        for (int i = 0; i < candidates.size(); i++) order.add(i);
+        java.util.Collections.sort(order, (a, b) -> Integer.compare(scores.get(b), scores.get(a)));
+        StringBuilder result = new StringBuilder();
+        int added = 0;
+        for (int index : order) {
+            if (added >= limit || result.length() > 1200) break;
+            if (result.length() > 0) result.append("\n");
+            result.append(candidates.get(index));
+            added++;
+        }
+        return result.toString();
     }
 
     String summary(String conversationId) {
