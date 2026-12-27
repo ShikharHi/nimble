@@ -55,7 +55,8 @@ public final class MemoryExtractionWorker extends Worker {
                     "Extract only durable facts the user explicitly stated about themselves. Never infer sensitive " +
                     "personal attributes, diagnoses, beliefs, or secrets. Do not store temporary requests, guesses, " +
                     "or assistant claims. Return only valid JSON with keys summary and memories. " +
-                    "summary must be a concise factual summary of this conversation (max 1200 characters). " +
+                    "summary must capture the main topic, important user-stated facts, decisions, projects, and outstanding tasks " +
+                    "that may help in future conversations (max 1200 characters). " +
                     "memories must be an array of at most 8 objects with category and content; each content " +
                     "must be one concise, independently useful fact (max 300 characters). Use an empty array " +
                     "when there are no durable facts. Categories: Personal, Preferences, Projects, Goals, Work, Education, Other."));
