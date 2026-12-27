@@ -73,7 +73,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
                 + (vocabFile.isFile() ? vocabFile.length() : 0);
     }
 
-    void download(DownloadListener listener) throws Exception {
+    synchronized void download(DownloadListener listener) throws Exception {
         File modelPart = new File(modelFile.getParentFile(), modelFile.getName() + ".part");
         File vocabPart = new File(vocabFile.getParentFile(), vocabFile.getName() + ".part");
         downloadFile(MODEL_URL, modelPart, listener, 0, 95);
@@ -106,6 +106,8 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         tokenizer = null;
         modelFile.delete();
         vocabFile.delete();
+        new File(modelFile.getParentFile(), modelFile.getName() + ".part").delete();
+        new File(vocabFile.getParentFile(), vocabFile.getName() + ".part").delete();
     }
 
     private void downloadFile(String address, File destination, DownloadListener listener,
