@@ -60,7 +60,7 @@ public final class MainActivity extends Activity {
     private OpenAiClient api;
     private LocalEmbeddingEngine embeddingEngine;
     private Markwon markdown;
-    private final ExecutorService background = Executors.newSingleThreadExecutor();
+    private final ExecutorService background = Executors.newFixedThreadPool(2);
     private LinearLayout root, messageColumn;
     private ScrollView messageScroll;
     private EditText composer;
@@ -69,6 +69,7 @@ public final class MainActivity extends Activity {
     private String conversationId;
     private String activeProviderId;
     private boolean generating;
+    private boolean preparingRequest;
     private volatile boolean destroyed;
     private String generationConversationId;
     private long generationToken;
@@ -207,7 +208,7 @@ public final class MainActivity extends Activity {
     }
 
     private void requestAssistant(ApiConfig config) {
-        if (generating) return;
+        if (generating || preparingRequest) return;
         if (config.token == null || config.token.trim().isEmpty()) {
             toast("Add an API token in provider settings.");
             showProviders();
@@ -220,46 +221,57 @@ public final class MainActivity extends Activity {
             return;
         }
         final String lastUserText = history.get(history.size() - 1).content;
-        boolean semanticEnabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
-        if (semanticEnabled && embeddingEngine.isInstalled()) {
-            statusView.setText("Searching personal memory…");
-            try {
-                background.execute(() -> {
-                    float[] queryEmbedding = null;
+        final boolean memoryEnabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
+        final boolean semanticEnabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
+        applyPersonalization(config);
+        preparingRequest = true;
+        updateSendButton();
+        statusView.setText("Preparing your context…");
+        try {
+            background.execute(() -> {
+                float[] queryEmbedding = null;
+                if (memoryEnabled && semanticEnabled && embeddingEngine.isInstalled()) {
                     try { queryEmbedding = embeddingEngine.embed(lastUserText); }
-                    catch (Exception ignored) { /* Keyword retrieval remains available. */ }
-                    final float[] vector = queryEmbedding;
-                    runOnUiThread(() -> {
-                        if (destroyed || !targetConversation.equals(conversationId)) return;
-                        startAssistantRequest(config, targetConversation, history, lastUserText, vector);
-                    });
+                    catch (Exception ignored) { /* Keyword and episodic search remain available. */ }
+                }
+                JSONArray messages = null;
+                Exception preparationError = null;
+                try {
+                    String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
+                    if (memoryEnabled) {
+                        String episodes = db.relevantConversationSummaries(lastUserText, queryEmbedding);
+                        String pastMessages = db.searchMessagesAcrossConversations(lastUserText, targetConversation, 3);
+                        if (!episodes.isEmpty()) relevant += "\nRelevant previous conversation summaries:\n" + episodes;
+                        if (!pastMessages.isEmpty()) relevant += "\nRelevant messages from other conversations:\n" + pastMessages;
+                    }
+                    String summary = memoryEnabled ? db.summary(targetConversation) : "";
+                    messages = ContextBuilder.build(config, relevant, summary, history);
+                } catch (Exception error) {
+                    preparationError = error;
+                }
+                final JSONArray preparedMessages = messages;
+                final Exception error = preparationError;
+                runOnUiThread(() -> {
+                    preparingRequest = false;
+                    updateSendButton();
+                    if (destroyed || !targetConversation.equals(conversationId)) return;
+                    if (error != null) {
+                        statusView.setText("Could not prepare context");
+                        toast("Could not prepare the request: " + error.getMessage());
+                        return;
+                    }
+                    beginAssistantGeneration(config, targetConversation, preparedMessages);
                 });
-            } catch (java.util.concurrent.RejectedExecutionException ignored) {
-                toast("Could not prepare semantic memory search.");
-            }
-        } else {
-            startAssistantRequest(config, targetConversation, history, lastUserText, null);
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            preparingRequest = false;
+            updateSendButton();
+            toast("Could not prepare the request.");
         }
     }
 
-    private void startAssistantRequest(ApiConfig config, String targetConversation,
-                                       List<ChatMessage> history, String lastUserText,
-                                       float[] queryEmbedding) {
+    private void beginAssistantGeneration(ApiConfig config, String targetConversation, JSONArray messages) {
         if (destroyed || generating || !targetConversation.equals(conversationId)) return;
-        boolean memoryEnabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
-        String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
-        if (memoryEnabled) {
-            String episodes = db.relevantConversationSummaries(lastUserText, queryEmbedding);
-            String pastMessages = db.searchMessagesAcrossConversations(lastUserText, targetConversation, 3);
-            if (!episodes.isEmpty()) relevant += "\\nRelevant previous conversation summaries:\\n" + episodes;
-            if (!pastMessages.isEmpty()) relevant += "\\nRelevant messages from other conversations:\\n" + pastMessages;
-        }
-        String summary = memoryEnabled ? db.summary(targetConversation) : "";
-        JSONArray messages;
-        applyPersonalization(config);
-        try { messages = ContextBuilder.build(config, relevant, summary, history);
-        catch (Exception e) { toast("Could not prepare the request: " + e.getMessage()); return; }
-
         final long requestToken = ++generationToken;
         final StringBuilder responseDraft = new StringBuilder();
         generationConversationId = targetConversation;
@@ -1130,7 +1142,8 @@ public final class MainActivity extends Activity {
 
     private void updateSendButton() {
         if (sendButton == null) return;
-        sendButton.setText(generating ? "■" : "↑");
+        sendButton.setText(generating ? "■" : (preparingRequest ? "…" : "↑"));
+        sendButton.setEnabled(!preparingRequest);
         sendButton.setTextSize(21);
         sendButton.setBackground(round(generating ? Color.rgb(222, 130, 130) : ACCENT, 20));
     }
