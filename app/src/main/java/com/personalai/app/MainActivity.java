@@ -712,7 +712,7 @@ public final class MainActivity extends Activity {
                     JSONObject extracted = new JSONObject(response.substring(jsonStart, jsonEnd + 1));
                     String summary = extracted.optString("summary", "").trim();
                     if (summary.length() > 1200) summary = summary.substring(0, 1200);
-                    if (!summary.isEmpty()) db.setSummary(targetConversation, summary);
+                    db.setSummary(targetConversation, summary);
                     JSONArray facts = extracted.optJSONArray("memories");
                     int saved = 0;
                     if (facts != null) {
@@ -724,9 +724,7 @@ public final class MainActivity extends Activity {
                             if (content.length() > 300) content = content.substring(0, 300).trim();
                             String category = fact.optString("category", "Other").trim();
                             if (!category.matches("(?i)Personal|Preferences|Projects|Goals|Work|Education|Other")) category = "Other";
-                            int before = db.memories(null).size();
-                            db.saveMemory(category, content, targetConversation);
-                            if (db.memories(null).size() > before) saved++;
+                            if (db.saveMemory(category, content, targetConversation)) saved++;
                         }
                     }
                     final int savedCount = saved;
