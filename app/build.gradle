@@ -45,8 +45,10 @@ android {
 }
 
 configurations.configureEach {
-    // Prism4j and ONNX Runtime can otherwise bring two copies of JetBrains annotations.
-    exclude group: 'org.jetbrains', module: 'annotations-java5'
+    // Prism4j's legacy Java 5 annotations overlap with the current JetBrains annotations.
+    resolutionStrategy.dependencySubstitution {
+        substitute module('org.jetbrains:annotations-java5') using module('org.jetbrains:annotations:23.0.0')
+    }
 }
 
 dependencies {
