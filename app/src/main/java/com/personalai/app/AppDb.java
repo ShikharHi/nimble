@@ -250,7 +250,7 @@ final class AppDb extends SQLiteOpenHelper {
         final java.util.ArrayList<String> matches = new java.util.ArrayList<>();
         final java.util.ArrayList<Float> scores = new java.util.ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT id,title,summary,pinned,embedding FROM conversations WHERE summary IS NOT NULL AND summary<>'' ORDER BY updated_at DESC LIMIT 150",
+                "SELECT id,title,summary,pinned,embedding,updated_at FROM conversations WHERE summary IS NOT NULL AND summary<>'' ORDER BY updated_at DESC LIMIT 150",
                 null)) {
             while (c.moveToNext()) {
                 String summary = c.getString(2);
@@ -262,7 +262,9 @@ final class AppDb extends SQLiteOpenHelper {
                 boolean pinned = c.getInt(3) != 0;
                 if (!pinned && overlap == 0 && !semanticMatch) continue;
                 String title = c.getString(1);
-                String line = "- [" + (title == null ? "Previous conversation" : title) + "] " + summary;
+                String date = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+                        .format(new java.util.Date(c.getLong(5)));
+                String line = "- [" + (title == null ? "Previous conversation" : title) + " · " + date + "] " + summary;
                 matches.add(line);
                 scores.add((pinned ? 2000f : 0f) + overlap * 80f + (semanticMatch ? semantic * 1000f : 0f));
             }
@@ -298,8 +300,10 @@ final class AppDb extends SQLiteOpenHelper {
                 if (overlap == 0) continue;
                 String title = c.getString(0);
                 String role = c.getString(1);
+                String date = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.ROOT)
+                        .format(new java.util.Date(c.getLong(3)));
                 String snippet = TokenEstimator.limit(content, 100);
-                candidates.add("- [" + (title == null ? "Previous chat" : title) + "] " + role + ": " + snippet);
+                candidates.add("- [" + (title == null ? "Previous chat" : title) + " · " + date + "] " + role + ": " + snippet);
                 scores.add(overlap * 100 + (int) (100.0 * overlap / Math.max(1, tokens.size())));
             }
         }
