@@ -212,6 +212,16 @@ final class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().update("conversations", v, "id=?", new String[]{conversationId});
     }
 
+    List<String[]> conversationSummariesMissingEmbeddings() {
+        ArrayList<String[]> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,summary FROM conversations WHERE summary IS NOT NULL AND summary<>'' AND embedding IS NULL",
+                null)) {
+            while (c.moveToNext()) result.add(new String[]{c.getString(0), c.getString(1)});
+        }
+        return result;
+    }
+
     void setConversationEmbedding(String conversationId, float[] vector) {
         if (vector == null || vector.length == 0) return;
         ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
