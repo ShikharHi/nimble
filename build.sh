@@ -37,7 +37,7 @@ cd "$ROOT"
 gradle --no-daemon "$TASK"
 
 if [ "$BUILD_TYPE" = "debug" ]; then
-  echo "APK: $ROOT/app/build/outputs/apk/debug/app-debug.apk"
+  echo "ARM APKs: $ROOT/app/build/outputs/apk/debug/"
 else
-  echo "APK: $ROOT/app/build/outputs/apk/release/app-release.apk"
+  echo "ARM APKs: $ROOT/app/build/outputs/apk/release/"
 fi
