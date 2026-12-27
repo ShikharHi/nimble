@@ -12,7 +12,7 @@ permissions:
 jobs:
   unit-provider-and-android-tests:
     runs-on: ubuntu-latest
-    timeout-minutes: 45
+    timeout-minutes: 30
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -31,14 +31,5 @@ jobs:
         run: sh tests/run.sh
       - name: Compile Android debug APK
         run: gradle --no-daemon :app:assembleDebug
-
-      - name: Run Android SQLite instrumentation tests
-        uses: reactivecircus/android-emulator-runner@v2
-        env:
-          ANDROID_I_WANT_MY_TCG: "yes"
-        with:
-          api-level: 35
-          arch: x86_64
-          profile: pixel_2
-          disable-animations: true
-          script: gradle --no-daemon :app:connectedDebugAndroidTest
+      - name: Run Android SQLite tests with Robolectric
+        run: gradle --no-daemon :app:testDebugUnitTest
