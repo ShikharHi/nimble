@@ -730,15 +730,14 @@ public final class MainActivity extends Activity {
             future.addListener(() -> {
                 try {
                     List<WorkInfo> work = future.get();
-                    boolean active = false, failed = false;
+                    boolean active = false;
                     for (WorkInfo info : work) {
                         if (info.getState() == WorkInfo.State.RUNNING || info.getState() == WorkInfo.State.ENQUEUED
                                 || info.getState() == WorkInfo.State.BLOCKED) active = true;
-                        if (info.getState() == WorkInfo.State.FAILED) failed = true;
                     }
                     String savedStatus = getPreferences(MODE_PRIVATE).getString("memory_status", "idle");
                     final String message = active ? "Memory extraction is running in the background."
-                            : ("failed".equals(savedStatus) || failed
+                            : ("failed".equals(savedStatus)
                             ? "A memory update failed after retries. It will retry after a future chat."
                             : ("success".equals(savedStatus) ? "Memory updated successfully · stored on this device."
                             : "Your personal context is stored on this device."));
