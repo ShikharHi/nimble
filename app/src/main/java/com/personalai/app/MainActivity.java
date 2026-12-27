@@ -485,18 +485,22 @@ public final class MainActivity extends Activity {
 
     private void showMemories() {
         List<AppDb.Memory> items = db.memories(null);
-        String[] labels = new String[items.size() + 4];
+        boolean semanticEnabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
+        boolean installed = embeddingEngine.isInstalled();
+        String[] labels = new String[items.size() + 5];
         labels[0] = "+ Add memory";
         labels[1] = "Search memories";
         labels[2] = "Memory recall: " +
                 (getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true) ? "On" : "Off");
         labels[3] = "Automatic extraction: " +
                 (getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true) ? "On" : "Off");
+        labels[4] = "Semantic retrieval: " + (semanticEnabled ? "On" : "Off")
+                + (installed ? " · model installed" : " · download local model (~23 MB)");
         for (int i = 0; i < items.size(); i++) {
-            AppDb.Memory m = items.get(i);
-            labels[i + 4] = (m.pinned ? "★ " : "") + "[" + m.category + "] " + m.content;
+            AppDb.Memory memory = items.get(i);
+            labels[i + 5] = (memory.pinned ? "★ " : "") + "[" + memory.category + "] " + memory.content;
         }
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Saved memories")
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Personal memory")
                 .setItems(labels, (d, index) -> {
                     if (index == 0) editMemory(null);
                     else if (index == 1) searchMemories();
@@ -508,7 +512,23 @@ public final class MainActivity extends Activity {
                         boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true);
                         getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", !enabled).apply();
                         toast("Automatic extraction " + (!enabled ? "enabled" : "disabled"));
-                    } else editMemory(items.get(index - 4));
+                    } else if (index == 4) {
+                        boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
+                        if (enabled) {
+                            getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
+                            toast("Semantic retrieval disabled. Keyword search remains available.");
+                        } else if (embeddingEngine.isInstalled()) {
+                            getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", true).apply();
+                            indexExistingMemories();
+                        } else {
+                            new AlertDialog.Builder(this)
+                                    .setTitle("Install local semantic memory?")
+                                    .setMessage("Download the quantized MiniLM embedding model (about 23 MB). It runs on this phone; your memories are not sent to an embedding service. Keyword retrieval continues to work without it.")
+                                    .setNegativeButton("Not now", null)
+                                    .setPositiveButton("Download", (x, y) -> installEmbeddingModel())
+                                    .show();
+                        }
+                    } else editMemory(items.get(index - 5));
                 })
                 .setPositiveButton(items.isEmpty() ? "Done" : "Clear memories", items.isEmpty() ? null : (d, w) ->
                         new AlertDialog.Builder(this).setMessage("Delete all saved memories?")
@@ -519,6 +539,70 @@ public final class MainActivity extends Activity {
                 .create();
         dialog.show();
         if (items.isEmpty()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Done");
+    }
+
+    private void installEmbeddingModel() {
+        statusView.setText("Downloading local memory model · 0%");
+        try {
+            background.execute(() -> {
+                try {
+                    embeddingEngine.download(percent -> runOnUiThread(() -> {
+                        if (!destroyed && statusView != null) statusView.setText("Downloading local memory model · " + percent + "%");
+                    }));
+                    getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", true).apply();
+                    runOnUiThread(() -> {
+                        if (destroyed) return;
+                        statusView.setText("Local semantic memory ready");
+                        toast("Local embedding model installed. Indexing saved memories…");
+                    });
+                    indexExistingMemories();
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (!destroyed) {
+                            statusView.setText("Semantic model installation failed");
+                            toast(error.getMessage() == null ? "Could not install the local model." : error.getMessage());
+                        }
+                    });
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            toast("Could not start model download.");
+        }
+    }
+
+    private void indexExistingMemories() {
+        try {
+            background.execute(() -> {
+                int indexed = 0;
+                for (AppDb.Memory memory : db.memories(null)) {
+                    if (memory.embedding != null) continue;
+                    try {
+                        db.setMemoryEmbedding(memory.id, embeddingEngine.embed(memory.content));
+                        indexed++;
+                    } catch (Exception ignored) {
+                        // Keep the memory available to keyword retrieval if local inference fails.
+                    }
+                }
+                final int count = indexed;
+                runOnUiThread(() -> {
+                    if (!destroyed) {
+                        statusView.setText("Semantic memory ready");
+                        toast("Indexed " + count + " saved memories on this device.");
+                    }
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+    }
+
+    private void queueMemoryEmbedding(long memoryId, String content) {
+        if (memoryId <= 0 || !embeddingEngine.isInstalled()
+                || !getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)) return;
+        try {
+            background.execute(() -> {
+                try { db.setMemoryEmbedding(memoryId, embeddingEngine.embed(content)); }
+                catch (Exception ignored) { /* Keyword search is the safe fallback. */ }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
     }
 
     private void searchMemories() {
@@ -549,8 +633,17 @@ public final class MainActivity extends Activity {
                     if (fact.isEmpty()) { toast("Memory cannot be empty."); return; }
                     String group = category.getText().toString().trim();
                     if (group.isEmpty()) group = "Other";
-                    if (memory == null) db.saveMemory(group, fact, "");
-                    else db.updateMemory(memory.id, group, fact);
+                    if (memory == null) {
+                        if (db.saveMemory(group, fact, "")) {
+                            queueMemoryEmbedding(db.findMemoryId(fact, ""), fact);
+                        } else {
+                            toast("That memory is already saved.");
+                            return;
+                        }
+                    } else {
+                        db.updateMemory(memory.id, group, fact);
+                        queueMemoryEmbedding(memory.id, fact);
+                    }
                     toast("Memory saved.");
                 });
         if (memory != null) builder.setNeutralButton(memory.pinned ? "Unpin" : "Pin", (d, w) ->
@@ -752,7 +845,18 @@ public final class MainActivity extends Activity {
                             if (content.length() > 300) content = content.substring(0, 300).trim();
                             String category = fact.optString("category", "Other").trim();
                             if (!category.matches("(?i)Personal|Preferences|Projects|Goals|Work|Education|Other")) category = "Other";
-                            if (db.saveMemory(category, content, targetConversation)) saved++;
+                            if (db.saveMemory(category, content, targetConversation)) {
+                                saved++;
+                                if (embeddingEngine.isInstalled()
+                                        && getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)) {
+                                    try {
+                                        long memoryId = db.findMemoryId(content, targetConversation);
+                                        if (memoryId > 0) db.setMemoryEmbedding(memoryId, embeddingEngine.embed(content));
+                                    } catch (Exception ignored) {
+                                        // Keep the new fact; semantic indexing can be retried later.
+                                    }
+                                }
+                            }
                         }
                     }
                     final int savedCount = saved;
@@ -835,6 +939,7 @@ public final class MainActivity extends Activity {
         generationToken++;
         if (generating && api != null) api.cancel();
         if (background != null) background.shutdownNow();
+        if (embeddingEngine != null) embeddingEngine.close();
         if (db != null) db.close();
         super.onDestroy();
     }
