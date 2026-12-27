@@ -43,7 +43,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
             "https://huggingface.co/Arhenniuss/all-MiniLM-L6-v2/resolve/main/vocab.txt";
     private static final String MODEL_SHA256 =
             "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1";
-    private static final int MAX_TOKENS = 128;
+    private static final int MAX_TOKENS = 256;
     private static final Pattern BASIC_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]");
 
     private final Context context;
@@ -145,10 +145,14 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         for (int i = 0; i < ids.length; i++) mask[i] = ids[i] == tokenizer.padId ? 0 : 1;
 
         Map<String, OnnxTensor> inputs = new HashMap<>();
-        inputs.put("input_ids", OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), new long[]{1, MAX_TOKENS}));
-        inputs.put("attention_mask", OnnxTensor.createTensor(environment, LongBuffer.wrap(mask), new long[]{1, MAX_TOKENS}));
         try {
-            if (session.getInputInfo().containsKey("token_type_ids")) {
+            Map<String, ai.onnxruntime.NodeInfo> inputInfo = session.getInputInfo();
+            if (!inputInfo.containsKey("input_ids")) throw new IllegalStateException("Embedding model is missing input_ids.");
+            inputs.put("input_ids", OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), new long[]{1, MAX_TOKENS}));
+            if (inputInfo.containsKey("attention_mask")) {
+                inputs.put("attention_mask", OnnxTensor.createTensor(environment, LongBuffer.wrap(mask), new long[]{1, MAX_TOKENS}));
+            }
+            if (inputInfo.containsKey("token_type_ids")) {
                 inputs.put("token_type_ids", OnnxTensor.createTensor(environment, LongBuffer.wrap(segments), new long[]{1, MAX_TOKENS}));
             }
             try (OrtSession.Result result = session.run(inputs)) {
