@@ -731,6 +731,20 @@ public final class MainActivity extends Activity {
                     } else installEmbeddingModel();
                 });
         controls.addView(modelButton, new LinearLayout.LayoutParams(-1, dp(42)));
+        LinearLayout dataActions = new LinearLayout(this);
+        dataActions.setGravity(Gravity.CENTER_VERTICAL);
+        dataActions.addView(topButton("Export", v -> exportMemories()), new LinearLayout.LayoutParams(0, dp(42), 1));
+        dataActions.addView(topButton("Import", v -> importMemories()), new LinearLayout.LayoutParams(0, dp(42), 1));
+        dataActions.addView(topButton("Clear all", v -> new AlertDialog.Builder(this)
+                .setTitle("Clear all personal memory?")
+                .setMessage("This deletes saved facts and episodic conversation summaries. Chat messages remain in your conversations.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Clear", (dialog, which) -> {
+                    db.clearAllMemory();
+                    renderMemoryList();
+                    toast("Personal memory cleared.");
+                }).show()), new LinearLayout.LayoutParams(0, dp(42), 1));
+        controls.addView(dataActions);
         root.addView(controls);
 
         ScrollView listScroll = new ScrollView(this);
@@ -1281,6 +1295,92 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout.LayoutParams wrap() { return new LinearLayout.LayoutParams(-2, dp(48)); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    private static final int REQUEST_EXPORT_MEMORIES = 4101;
+    private static final int REQUEST_IMPORT_MEMORIES = 4102;
+
+    private void exportMemories() {
+        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        intent.putExtra(Intent.EXTRA_TITLE, "personal-ai-memories.json");
+        startActivityForResult(intent, REQUEST_EXPORT_MEMORIES);
+    }
+
+    private void importMemories() {
+        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        intent.addCategory(Intent.CATEGORY_OPENABLE);
+        intent.setType("application/json");
+        startActivityForResult(intent, REQUEST_IMPORT_MEMORIES);
+    }
+
+    @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
+        super.onActivityResult(requestCode, resultCode, data);
+        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        if (requestCode == REQUEST_EXPORT_MEMORIES) writeMemoryExport(uri);
+        else if (requestCode == REQUEST_IMPORT_MEMORIES) readMemoryImport(uri);
+    }
+
+    private void writeMemoryExport(android.net.Uri uri) {
+        try {
+            JSONArray items = new JSONArray();
+            for (AppDb.Memory memory : db.memories(null)) {
+                items.put(new JSONObject()
+                        .put("category", memory.category)
+                        .put("content", memory.content)
+                        .put("source_id", memory.sourceId == null ? "" : memory.sourceId)
+                        .put("pinned", memory.pinned));
+            }
+            JSONObject export = new JSONObject().put("version", 1).put("memories", items);
+            try (java.io.OutputStream output = getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("Could not open the selected file.");
+                output.write(export.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                output.flush();
+            }
+            toast("Exported " + items.length() + " memories.");
+        } catch (Exception error) {
+            toast("Memory export failed: " + error.getMessage());
+        }
+    }
+
+    private void readMemoryImport(android.net.Uri uri) {
+        try {
+            StringBuilder json = new StringBuilder();
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("Could not open the selected file.");
+                byte[] buffer = new byte[8192];
+                int read;
+                int total = 0;
+                while ((read = input.read(buffer)) != -1) {
+                    total += read;
+                    if (total > 2 * 1024 * 1024) throw new IllegalArgumentException("Memory import file is too large (2 MB maximum).");
+                    json.append(new String(buffer, 0, read, java.nio.charset.StandardCharsets.UTF_8));
+                }
+            }
+            JSONArray items = new JSONObject(json.toString()).optJSONArray("memories");
+            if (items == null) throw new IllegalArgumentException("This file does not contain a memories array.");
+            int imported = 0;
+            for (int i = 0; i < Math.min(items.length(), 1000); i++) {
+                JSONObject item = items.optJSONObject(i);
+                if (item == null) continue;
+                String content = item.optString("content", "").trim();
+                if (content.isEmpty()) continue;
+                String category = item.optString("category", "Other");
+                String sourceId = item.optString("source_id", "");
+                if (db.saveMemory(category, content, sourceId)) {
+                    long id = db.findMemoryId(content, sourceId);
+                    if (id > 0 && item.optBoolean("pinned", false)) db.toggleMemoryPin(id, true);
+                    queueMemoryEmbedding(id, content);
+                    imported++;
+                }
+            }
+            if (memoryScreenVisible) renderMemoryList();
+            toast("Imported " + imported + " new memories.");
+        } catch (Exception error) {
+            toast("Memory import failed: " + error.getMessage());
+        }
+    }
 
     @Override public void onBackPressed() {
         if (memoryScreenVisible || settingsScreenVisible) {
