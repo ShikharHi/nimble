@@ -9,7 +9,7 @@ Requirements: JDK 17 or newer, Android SDK Platform 24 or newer, Gradle 8.9 or n
 ```sh
 ./tests/run.sh
 ./build.sh
-adb install -r build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
 The default build is a **debug** APK signed with a local debug key. It is not suitable for app-store publishing. To build a release APK, provide a private keystore and its credentials through environment variables:
@@ -38,6 +38,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - Android Keystore-encrypted provider tokens.
 - Persistent personal memories with manual editing, pinning, categories, source-conversation references, and automatic extraction of durable facts and episodic summaries.\n- Hybrid keyword + optional on-device semantic retrieval using a quantized MiniLM model downloaded on demand (about 23 MB); embeddings are generated and stored locally.
 - Recent-message context selection bounded by a configurable context size, plus summary and retrieved-memory injection.
+- Dedicated searchable memory screen with category filters, manual editing, pinning, source conversation references, and controls for automatic extraction and local semantic retrieval.
 - Copy, edit/resend, and regenerate message actions.
 - No telemetry, analytics, or mandatory backend.
 
@@ -48,10 +49,14 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - `ChatRequestBuilder`, `ContextBuilder`, `SseParser`: request and context assembly plus stream parsing.
 - `AppDb`: SQLite repositories/schema for conversation metadata, messages, memories, and provider profiles.
 - `SecretStore`: per-provider token encryption through Android Keystore AES/GCM.
-- `MemoryDeduplicator`: conservative duplicate suppression for extracted facts.\n- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference for semantic retrieval.
+- `MemoryDeduplicator`: conservative duplicate suppression for extracted facts.
+- `MemoryExtractionWorker`: durable, retryable extraction of long-term facts and episodic summaries.
+- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference for semantic retrieval.
+- `TokenEstimator`: approximate token budgeting for system prompt, memories, summaries, and recent messages.
+- Markwon: native Markdown, tables, and Prism4j code highlighting.\n- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference for semantic retrieval.
 
 See [docs/architecture.md](docs/architecture.md) and [docs/database.md](docs/database.md).
 
 ## Limitations
 
-This is a compact native Android deliverable, not a Flutter project. Markdown is displayed as selectable plain text (without syntax highlighting or rich table rendering). Semantic retrieval is optional: without the downloaded local model, memory recall uses local keyword matching. The local embedding model runs on-device and does not send memory text to an embedding API. Extraction is best-effort after assistant replies, not a durable offline retry queue. Conversation import/backup, file/PDF attachments, biometric app lock, editable history branching, and encrypted SQLite are not implemented. The API provider's service must support the selected model and OpenAI-compatible chat-completions behavior. Network error retries are manual; rate limits are surfaced for the user to retry.
+This is a native Java Android application. Assistant responses render Markdown, tables, and common code languages with local syntax highlighting. Semantic retrieval is optional: without the downloaded local model, memory recall uses local keyword matching. The local embedding model runs on-device and does not send memory text to an embedding API. Memory extraction is queued through WorkManager with exponential retry after provider/network failures. A newer conversation turn prevents an older extraction from overwriting its summary. Conversation import/backup, file/PDF attachments, biometric app lock, editable history branching, and encrypted SQLite are not implemented. The API provider's service must support the selected model and OpenAI-compatible chat-completions behavior. Chat request retries remain user-controlled; rate limits are surfaced for the user to retry.
