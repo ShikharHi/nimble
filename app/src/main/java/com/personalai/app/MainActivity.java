@@ -654,10 +654,22 @@ public final class MainActivity extends Activity {
             }
         });
         controls.addView(semantic);
-        Button modelButton = topButton(embeddingEngine.isInstalled() ? "Re-index saved memories" : "Download local embedding model · ~23 MB",
+        Button modelButton = topButton(embeddingEngine.isInstalled() ? "Remove downloaded local model" : "Download local embedding model · ~23 MB",
                 v -> {
-                    if (embeddingEngine.isInstalled()) indexExistingMemories();
-                    else installEmbeddingModel();
+                    if (embeddingEngine.isInstalled()) {
+                        new AlertDialog.Builder(this)
+                                .setTitle("Remove local embedding model?")
+                                .setMessage("This removes the downloaded model files and semantic vectors. Your saved memories and keyword recall remain intact.")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Remove", (dialog, which) -> {
+                                    embeddingEngine.uninstall();
+                                    getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
+                                    db.clearMemoryEmbeddings();
+                                    db.clearConversationEmbeddings();
+                                    renderMemoryList();
+                                    toast("Local model removed. Keyword recall is still available.");
+                                }).show();
+                    } else installEmbeddingModel();
                 });
         controls.addView(modelButton, new LinearLayout.LayoutParams(-1, dp(42)));
         root.addView(controls);
