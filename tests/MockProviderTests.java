@@ -76,7 +76,7 @@ public final class MockProviderTests {
 
     private static void testNonStreamingResponse(String baseUrl) throws Exception {
         ApiConfig config = config(baseUrl, false);
-        config.headers = "X-Client: test-suite";
+        config.headers = "X-Client: test-suite\\nAuthorization: Bearer attacker-controlled";
         JSONArray messages = new JSONArray().put(new JSONObject().put("role", "user").put("content", "hello"));
         Capture capture = invoke(config, messages);
         check("mock answer".equals(capture.text), "non-streaming response content");
