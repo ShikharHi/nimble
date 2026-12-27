@@ -13,8 +13,11 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Set;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 final class OpenAiClient {
     interface Listener {
@@ -22,66 +25,92 @@ final class OpenAiClient {
         void onComplete();
         void onError(String message);
     }
-    private final ExecutorService executor = Executors.newCachedThreadPool();
+
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
+        Thread thread = new Thread(r, "personal-ai-http");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final Handler main = new Handler(Looper.getMainLooper());
-    private volatile HttpURLConnection active;
-    private volatile boolean cancelled;
+    private final Set<Request> requests = ConcurrentHashMap.newKeySet();
 
     void stream(ApiConfig config, JSONArray messages, Listener listener) {
-        cancelled = false;
-        executor.execute(() -> {
+        Request request = new Request();
+        requests.add(request);
+        EXECUTOR.execute(() -> {
             try {
                 if (!config.streaming) {
-                    String response = complete(config, messages);
-                    if (!cancelled) {
-                        main.post(() -> {
-                            listener.onText(response);
-                            listener.onComplete();
-                        });
+                    String response = complete(config, messages, request);
+                    if (!request.cancelled && request.finish()) {
+                        main.post(() -> { if (!request.cancelled) listener.onText(response); });
+                        main.post(() -> { if (!request.cancelled) listener.onComplete(); });
                     }
                     return;
                 }
-                HttpURLConnection connection = open(config, messages, true);
-                active = connection;
+
+                HttpURLConnection connection = open(config, messages, true, request);
                 int status = connection.getResponseCode();
                 if (status < 200 || status >= 300) {
                     String message = errorMessage(connection, status);
-                    disconnect(connection);
-                    postError(listener, message);
+                    fail(request, listener, message);
                     return;
                 }
+
                 StringBuilder pending = new StringBuilder();
-                try (BufferedReader reader = new BufferedReader(new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
+                boolean receivedDone = false;
+                try (BufferedReader reader = new BufferedReader(
+                        new InputStreamReader(connection.getInputStream(), StandardCharsets.UTF_8))) {
                     String line;
-                    while (!cancelled && (line = reader.readLine()) != null) {
+                    while (!request.cancelled && (line = reader.readLine()) != null) {
                         if (line.isEmpty()) {
-                            dispatchEvent(pending.toString(), listener);
+                            if (dispatchEvent(pending.toString(), request, listener)) {
+                                receivedDone = true;
+                                break;
+                            }
                             pending.setLength(0);
                         } else if (line.startsWith("data:")) {
                             if (pending.length() > 0) pending.append('\n');
                             pending.append(line.substring(5).trim());
                         }
                     }
-                    if (pending.length() > 0 && !cancelled) dispatchEvent(pending.toString(), listener);
-                } finally {
-                    disconnect(connection);
-                    active = null;
+                    if (!receivedDone && pending.length() > 0 && !request.cancelled) {
+                        receivedDone = dispatchEvent(pending.toString(), request, listener);
+                    }
                 }
-                if (!cancelled) main.post(listener::onComplete);
+
+                if (request.cancelled) return;
+                if (!receivedDone) {
+                    fail(request, listener, "The provider closed the stream before sending its completion marker.");
+                    return;
+                }
+                if (request.finish()) main.post(() -> { if (!request.cancelled) listener.onComplete(); });
             } catch (Exception e) {
-                if (!cancelled) postError(listener, readableError(e));
+                if (!request.cancelled) fail(request, listener, readableError(e));
+            } finally {
+                request.disconnect();
+                requests.remove(request);
             }
         });
     }
 
     String complete(ApiConfig config, JSONArray messages) throws Exception {
-        HttpURLConnection connection = open(config, messages, false);
-        active = connection;
+        Request request = new Request();
+        requests.add(request);
+        try {
+            return complete(config, messages, request);
+        } finally {
+            request.disconnect();
+            requests.remove(request);
+        }
+    }
+
+    private String complete(ApiConfig config, JSONArray messages, Request request) throws Exception {
+        HttpURLConnection connection = open(config, messages, false, request);
         try {
             int status = connection.getResponseCode();
             if (status < 200 || status >= 300) throw new IllegalStateException(errorMessage(connection, status));
             String body = read(connection.getInputStream());
-            if (cancelled) throw new java.io.InterruptedIOException("Request cancelled.");
+            if (request.cancelled) throw new java.io.InterruptedIOException("Request cancelled.");
             JSONObject result = new JSONObject(body);
             JSONArray choices = result.optJSONArray("choices");
             if (choices == null || choices.length() == 0) throw new IllegalStateException("The provider returned no response.");
@@ -90,24 +119,22 @@ final class OpenAiClient {
             if (content.trim().isEmpty()) throw new IllegalStateException("The provider returned an empty response.");
             return content;
         } finally {
-            disconnect(connection);
-            if (active == connection) active = null;
+            request.disconnect();
         }
     }
 
     void cancel() {
-        cancelled = true;
-        HttpURLConnection connection = active;
-        if (connection != null) connection.disconnect();
+        for (Request request : requests) request.cancel();
     }
 
-    private HttpURLConnection open(ApiConfig config, JSONArray messages, boolean stream) throws Exception {
+    private HttpURLConnection open(ApiConfig config, JSONArray messages, boolean stream, Request request) throws Exception {
         ProviderUrlPolicy.validate(config.baseUrl);
         if (config.model == null || config.model.trim().isEmpty()) throw new IllegalArgumentException("Enter a model ID.");
         String base = config.baseUrl.trim().replaceAll("/+$", "");
         String endpoint = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
         URL url = new URL(endpoint);
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
+        request.attach(connection);
         connection.setRequestMethod("POST");
         int timeout = Math.max(5, Math.min(config.timeoutSeconds, 300)) * 1000;
         connection.setConnectTimeout(timeout);
@@ -121,24 +148,44 @@ final class OpenAiClient {
         if (config.headers != null) {
             for (String header : config.headers.split("\\r?\\n")) {
                 int colon = header.indexOf(':');
-                if (colon > 0) connection.setRequestProperty(header.substring(0, colon).trim(), header.substring(colon + 1).trim());
+                if (colon > 0) {
+                    String name = header.substring(0, colon).trim();
+                    if (!"authorization".equalsIgnoreCase(name)) {
+                        connection.setRequestProperty(name, header.substring(colon + 1).trim());
+                    }
+                }
             }
         }
-        JSONObject request = ChatRequestBuilder.build(config, messages, stream);
-        byte[] bytes = request.toString().getBytes(StandardCharsets.UTF_8);
+        JSONObject body = ChatRequestBuilder.build(config, messages, stream);
+        byte[] bytes = body.toString().getBytes(StandardCharsets.UTF_8);
         connection.setFixedLengthStreamingMode(bytes.length);
-        try (OutputStream out = connection.getOutputStream()) { out.write(bytes); }
+        try (OutputStream out = connection.getOutputStream()) {
+            if (request.cancelled) throw new java.io.InterruptedIOException("Request cancelled.");
+            out.write(bytes);
+        }
+        if (request.cancelled) throw new java.io.InterruptedIOException("Request cancelled.");
         return connection;
     }
 
-    private void dispatchEvent(String data, Listener listener) {
+    private boolean dispatchEvent(String data, Request request, Listener listener) {
+        String payload = data == null ? "" : data.trim();
+        if (payload.isEmpty()) return false;
+        if ("[DONE]".equals(payload)) return true;
         try {
-            String text = SseParser.content(data);
-            if (text != null) main.post(() -> listener.onText(text));
+            String text = SseParser.content(payload);
+            if (text != null && !request.cancelled) main.post(() -> {
+                if (!request.cancelled) listener.onText(text);
+            });
+            return false;
         } catch (Exception e) {
-            if (!data.trim().isEmpty()) postError(listener, "The provider sent an unreadable streaming response.");
-            cancelled = true;
+            fail(request, listener, "The provider sent an unreadable streaming response.");
+            request.disconnect();
+            return false;
         }
+    }
+
+    private void fail(Request request, Listener listener, String message) {
+        if (request.finish()) main.post(() -> { if (!request.cancelled) listener.onError(message); });
     }
 
     private String errorMessage(HttpURLConnection connection, int status) {
@@ -177,6 +224,27 @@ final class OpenAiClient {
         }
         return text.toString();
     }
-    private void postError(Listener listener, String message) { main.post(() -> listener.onError(message)); }
-    private void disconnect(HttpURLConnection connection) { if (connection != null) connection.disconnect(); }
+
+    private static final class Request {
+        volatile boolean cancelled;
+        private volatile HttpURLConnection connection;
+        private final AtomicBoolean terminal = new AtomicBoolean(false);
+
+        void attach(HttpURLConnection value) {
+            connection = value;
+            if (cancelled) value.disconnect();
+        }
+        void disconnect() {
+            HttpURLConnection value = connection;
+            connection = null;
+            if (value != null) value.disconnect();
+        }
+        void cancel() {
+            cancelled = true;
+            disconnect();
+        }
+        boolean finish() {
+            return terminal.compareAndSet(false, true);
+        }
+    }
 }
