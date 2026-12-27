@@ -1006,7 +1006,7 @@ public final class MainActivity extends Activity {
                 for (AppDb.Memory memory : db.memories(null)) {
                     if (memory.embedding != null) continue;
                     try {
-                        db.setMemoryEmbedding(memory.id, embeddingEngine.embed(memory.content));
+                        db.setMemoryEmbeddingForContent(memory.id, memory.content, embeddingEngine.embed(memory.content));
                         indexed++;
                     } catch (Exception ignored) {
                         // Keep the memory available to keyword retrieval if local inference fails.
@@ -1014,7 +1014,7 @@ public final class MainActivity extends Activity {
                 }
                 for (String[] episode : db.conversationSummariesMissingEmbeddings()) {
                     try {
-                        db.setConversationEmbedding(episode[0], embeddingEngine.embed(episode[1]));
+                        db.setConversationEmbeddingForSummary(episode[0], episode[1], embeddingEngine.embed(episode[1]));
                         indexed++;
                     } catch (Exception ignored) {
                         // Keep episodic summaries available to keyword retrieval.
@@ -1036,7 +1036,7 @@ public final class MainActivity extends Activity {
                 || !getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)) return;
         try {
             background.execute(() -> {
-                try { db.setMemoryEmbedding(memoryId, embeddingEngine.embed(content)); }
+                try { db.setMemoryEmbeddingForContent(memoryId, content, embeddingEngine.embed(content)); }
                 catch (Exception ignored) { /* Keyword search is the safe fallback. */ }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {}
