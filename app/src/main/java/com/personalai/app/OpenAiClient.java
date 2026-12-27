@@ -26,14 +26,14 @@ final class OpenAiClient {
         void onError(String message);
     }
 
-    private final ExecutorService executor = Executors.newCachedThreadPool();
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {\n        Thread thread = new Thread(r, "personal-ai-http");\n        thread.setDaemon(true);\n        return thread;\n    });
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Request> requests = ConcurrentHashMap.newKeySet();
 
     void stream(ApiConfig config, JSONArray messages, Listener listener) {
         Request request = new Request();
         requests.add(request);
-        executor.execute(() -> {
+        EXECUTOR.execute(() -> {
             try {
                 if (!config.streaming) {
                     String response = complete(config, messages, request);
