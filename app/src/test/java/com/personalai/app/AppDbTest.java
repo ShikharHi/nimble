@@ -139,4 +139,41 @@ public final class AppDbTest {
         assertTrue(db.saveMemory("Personal", longFact.toString(), "conversation-a"));
         assertEquals(500, db.memories(null).get(0).content.length());
     }
+
+    @Test public void semanticRetrievalFindsRelatedMemoryWithoutKeywordOverlap() {
+        db.saveMemory("Personal", "Lives in India", "conversation-a");
+        db.saveMemory("Projects", "Building an Android application", "conversation-b");
+        List<AppDb.Memory> memories = db.memories(null);
+        db.setMemoryEmbedding(memories.get(0).id, new float[]{1f, 0f, 0f});
+        db.setMemoryEmbedding(memories.get(1).id, new float[]{0f, 1f, 0f});
+
+        String retrieved = db.relevantMemories("Where is my home?", new float[]{0.99f, 0.01f, 0f});
+
+        assertTrue(retrieved.contains("Lives in India"));
+        assertFalse(retrieved.contains("Building an Android application"));
+    }
+
+    @Test public void updatingMemoryClearsStaleEmbedding() {
+        db.saveMemory("Personal", "Lives in India", "conversation-a");
+        AppDb.Memory memory = db.memories(null).get(0);
+        db.setMemoryEmbedding(memory.id, new float[]{1f, 0f});
+        db.updateMemory(memory.id, "Personal", "Lives in another country");
+        assertTrue(db.memories(null).get(0).embedding == null);
+    }
+
+    @Test public void versionOneDatabaseMigratesMemoryEmbeddingColumn() {
+        db.close();
+        android.database.sqlite.SQLiteDatabase legacy = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+                context.getDatabasePath("personal_ai.db"), null);
+        legacy.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
+        legacy.setVersion(1);
+        legacy.close();
+
+        db = new AppDb(context);
+        try (android.database.Cursor cursor = db.getReadableDatabase().rawQuery("PRAGMA table_info(memories)", null)) {
+            boolean found = false;
+            while (cursor.moveToNext()) if ("embedding".equals(cursor.getString(1))) found = true;
+            assertTrue(found);
+        }
+    }
 }
