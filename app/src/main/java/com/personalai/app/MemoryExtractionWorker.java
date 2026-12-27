@@ -78,6 +78,7 @@ public final class MemoryExtractionWorker extends Worker {
                 for (int i = 0; i < Math.min(facts.length(), 8); i++) {
                     JSONObject fact = facts.optJSONObject(i);
                     if (fact == null) continue;
+                    if (db.latestMessageId(conversationId) != sourceMessageId) return Result.success();
                     String content = fact.optString("content", "").trim();
                     if (content.isEmpty()) continue;
                     if (content.length() > 300) content = content.substring(0, 300).trim();
