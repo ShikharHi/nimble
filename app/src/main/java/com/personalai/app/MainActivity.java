@@ -50,6 +50,8 @@ public final class MainActivity extends Activity {
     private String conversationId;
     private String activeProviderId;
     private boolean generating;
+    private volatile boolean destroyed;
+    private String generationConversationId;
     private StringBuilder draft = new StringBuilder();
 
     @Override protected void onCreate(Bundle state) {
@@ -168,37 +170,51 @@ public final class MainActivity extends Activity {
         try { messages = ContextBuilder.build(config, relevant, summary, history); }
         catch (Exception e) { toast("Could not prepare the request: " + e.getMessage()); return; }
 
+        final String targetConversation = conversationId;
+        final StringBuilder responseDraft = new StringBuilder();
+        generationConversationId = targetConversation;
         generating = true;
-        draft = new StringBuilder();
+        draft = responseDraft;
         updateSendButton();
         statusView.setText("Thinking · " + config.model);
         TextView live = addMessageBubble("assistant", "", System.currentTimeMillis(), false);
         api.stream(config, messages, new OpenAiClient.Listener() {
             @Override public void onText(String text) {
-                draft.append(text);
-                live.setText(draft.toString());
-                scrollToBottom();
+                if (destroyed) return;
+                responseDraft.append(text);
+                if (targetConversation.equals(conversationId)) {
+                    live.setText(responseDraft.toString());
+                    scrollToBottom();
+                }
             }
             @Override public void onComplete() {
-                if (draft.length() > 0) {
-                    db.addMessage(conversationId, "assistant", draft.toString());
-                    attachMessageActions(live, "assistant", draft.toString());
-                    statusView.setText("");
-                    refreshTitle();
-                    queueMemoryExtraction(config);
-                } else {
+                if (destroyed) return;
+                if (responseDraft.length() > 0) {
+                    db.addMessage(targetConversation, "assistant", responseDraft.toString());
+                    if (targetConversation.equals(conversationId)) {
+                        attachMessageActions(live, "assistant", responseDraft.toString());
+                        statusView.setText("");
+                        refreshTitle();
+                    }
+                    queueMemoryExtraction(config, targetConversation);
+                } else if (targetConversation.equals(conversationId)) {
                     live.setText("The provider returned an empty response.");
                     statusView.setText("No response received");
                 }
                 generating = false;
+                generationConversationId = null;
                 updateSendButton();
             }
             @Override public void onError(String message) {
-                if (draft.length() > 0) db.addMessage(conversationId, "assistant", draft.toString());
-                live.setText((draft.length() == 0 ? "" : draft + "\n\n") + "Request failed: " + message);
-                statusView.setText("Request failed · tap the message for options");
-                attachMessageActions(live, "assistant", draft.toString());
+                if (destroyed) return;
+                if (responseDraft.length() > 0) db.addMessage(targetConversation, "assistant", responseDraft.toString());
+                if (targetConversation.equals(conversationId)) {
+                    live.setText((responseDraft.length() == 0 ? "" : responseDraft + "\n\n") + "Request failed: " + message);
+                    statusView.setText("Request failed · tap the message for options");
+                    attachMessageActions(live, "assistant", responseDraft.toString());
+                }
                 generating = false;
+                generationConversationId = null;
                 updateSendButton();
             }
         });
@@ -207,8 +223,10 @@ public final class MainActivity extends Activity {
 
     private void stopGeneration() {
         api.cancel();
-        if (draft.length() > 0) db.addMessage(conversationId, "assistant", draft.toString());
+        String targetConversation = generationConversationId == null ? conversationId : generationConversationId;
+        if (draft.length() > 0 && targetConversation != null) db.addMessage(targetConversation, "assistant", draft.toString());
         generating = false;
+        generationConversationId = null;
         updateSendButton();
         statusView.setText("Generation stopped");
     }
@@ -594,10 +612,10 @@ public final class MainActivity extends Activity {
                 JSONArray messages = new JSONArray();
                 messages.put(new JSONObject().put("role", "user").put("content", "Reply with the word OK."));
                 new OpenAiClient().complete(config, messages);
-                runOnUiThread(() -> toast("Connection successful."));
+                runOnUiThread(() -> { if (!destroyed) toast("Connection successful."); });
             } catch (Exception e) {
                 String message = e.getMessage() == null ? "Connection failed." : e.getMessage();
-                runOnUiThread(() -> toast("Connection failed: " + message));
+                runOnUiThread(() -> { if (!destroyed) toast("Connection failed: " + message); });
             }
         });
     }
@@ -613,13 +631,13 @@ public final class MainActivity extends Activity {
         return null;
     }
 
-    private void queueMemoryExtraction(ApiConfig config) {
-        if (!getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true)
+    private void queueMemoryExtraction(ApiConfig config, String targetConversation) {
+        if (destroyed || !getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true)
                 || !getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true)) return;
-        List<ChatMessage> transcript = db.messages(conversationId, 32);
+        List<ChatMessage> transcript = db.messages(targetConversation, 32);
         if (transcript.size() < 2) return;
-        String targetConversation = conversationId;
-        background.execute(() -> {
+        try {
+            background.execute(() -> {
             try {
                 StringBuilder conversation = new StringBuilder();
                 for (ChatMessage item : transcript) {
@@ -636,18 +654,24 @@ public final class MainActivity extends Activity {
                 if (start < 0 || end <= start) return;
                 JSONObject extracted = new JSONObject(response.substring(start, end + 1));
                 String summary = extracted.optString("summary", "").trim();
-                if (!summary.isEmpty()) db.setSummary(targetConversation, summary);
                 JSONArray facts = extracted.optJSONArray("memories");
-                if (facts != null) for (int i = 0; i < Math.min(facts.length(), 12); i++) {
-                    JSONObject fact = facts.optJSONObject(i);
-                    if (fact != null && !fact.optString("content").trim().isEmpty()) {
-                        db.saveMemory(fact.optString("category", "Other"), fact.optString("content"), targetConversation);
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    if (!summary.isEmpty()) db.setSummary(targetConversation, summary);
+                    if (facts != null) for (int i = 0; i < Math.min(facts.length(), 12); i++) {
+                        JSONObject fact = facts.optJSONObject(i);
+                        if (fact != null && !fact.optString("content").trim().isEmpty()) {
+                            db.saveMemory(fact.optString("category", "Other"), fact.optString("content"), targetConversation);
+                        }
                     }
-                }
+                });
             } catch (Exception ignored) {
                 // Extraction is best-effort and never blocks chat.
             }
-        });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // Activity is shutting down; do not enqueue new background work.
+        }
     }
 
     private void updateSendButton() {
@@ -662,7 +686,7 @@ public final class MainActivity extends Activity {
         try { ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(composer.getWindowToken(), 0); }
         catch (Exception ignored) {}
     }
-    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
+    private void toast(String message) { if (!destroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private String nonempty(String value, String label) {
         if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException(label + " is required.");
         return value.trim();
@@ -704,6 +728,7 @@ public final class MainActivity extends Activity {
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     @Override protected void onDestroy() {
+        destroyed = true;
         if (generating && api != null) api.cancel();
         if (background != null) background.shutdownNow();
         if (db != null) db.close();
