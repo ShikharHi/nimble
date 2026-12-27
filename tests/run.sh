@@ -12,6 +12,7 @@ javac --release 8 -encoding UTF-8 -cp "$JSON" -d "$CLASSES" \
   "$ROOT/app/src/main/java/com/personalai/app/ApiConfig.java" \
   "$ROOT/app/src/main/java/com/personalai/app/ChatMessage.java" \
   "$ROOT/app/src/main/java/com/personalai/app/ContextBuilder.java" \
+  "$ROOT/app/src/main/java/com/personalai/app/TokenEstimator.java" \
   "$ROOT/app/src/main/java/com/personalai/app/ChatRequestBuilder.java" \
   "$ROOT/app/src/main/java/com/personalai/app/SseParser.java" \
   "$ROOT/app/src/main/java/com/personalai/app/MemoryDeduplicator.java" \
