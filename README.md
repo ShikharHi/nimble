@@ -57,7 +57,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference.
 - Markwon + Prism4j: native Markdown, tables, and code syntax highlighting.
 
-See [docs/architecture.md](docs/architecture.md), [docs/database.md](docs/database.md), and [docs/third-party-models.md](docs/third-party-models.md).
+See [docs/architecture.md](docs/architecture.md), [docs/database.md](docs/database.md), [docs/third-party-models.md](docs/third-party-models.md), and [docs/implementation-status.md](docs/implementation-status.md) for the remaining release gaps.
 
 ## Limitations
 
