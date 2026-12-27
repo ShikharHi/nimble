@@ -261,11 +261,13 @@ final class AppDb extends SQLiteOpenHelper {
         for (int i = 0; i < matches.size(); i++) order.add(i);
         java.util.Collections.sort(order, (a, b) -> Float.compare(scores.get(b), scores.get(a)));
         StringBuilder result = new StringBuilder();
+        int included = 0;
         for (int index : order) {
-            if (result.length() > 1600) break;
+            if (included >= 4 || result.length() > 1600) break;
             String line = matches.get(index);
             if (result.length() > 0) result.append("\n");
             result.append(line);
+            included++;
         }
         return result.toString();
     }
