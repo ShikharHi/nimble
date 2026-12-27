@@ -37,6 +37,7 @@ import io.noties.markwon.Markwon;
 import io.noties.markwon.ext.tables.TablePlugin;
 import io.noties.markwon.syntax.SyntaxHighlightPlugin;
 import io.noties.markwon.syntax.Prism4jThemeDarkula;
+import io.noties.markwon.syntax.Prism4jThemeDefault;
 import io.noties.prism4j.Prism4j;
 
 import org.json.JSONArray;
@@ -85,19 +86,12 @@ public final class MainActivity extends Activity {
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         loadTheme();
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(getPreferences(MODE_PRIVATE).getBoolean("light_theme", false)
-                ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        applyWindowTheme();
         db = new AppDb(this);
         secrets = new SecretStore(this);
         api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
-        Prism4j prism = new Prism4j(new PersonalGrammarLocator());
-        markdown = Markwon.builder(this)
-                .usePlugin(TablePlugin.create(this))
-                .usePlugin(SyntaxHighlightPlugin.create(prism, Prism4jThemeDarkula.create()))
-                .build();
+        // Markdown renderer is configured by loadTheme().
         activeProviderId = getPreferences(MODE_PRIVATE).getString("active_provider", "");
         List<AppDb.Conversation> chats = db.conversations(false);
         conversationId = chats.isEmpty() ? db.createConversation() : chats.get(0).id;
@@ -120,6 +114,24 @@ public final class MainActivity extends Activity {
             MUTED = Color.rgb(157, 164, 175);
             ACCENT = Color.rgb(150, 203, 184);
         }
+        configureMarkdown();
+    }
+
+    private void applyWindowTheme() {
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(getPreferences(MODE_PRIVATE).getBoolean("light_theme", false)
+                ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+    }
+
+    private void configureMarkdown() {
+        Prism4j prism = new Prism4j(new PersonalGrammarLocator());
+        boolean light = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
+        markdown = Markwon.builder(this)
+                .usePlugin(TablePlugin.create(this))
+                .usePlugin(SyntaxHighlightPlugin.create(prism,
+                        light ? Prism4jThemeDefault.create() : Prism4jThemeDarkula.create()))
+                .build();
     }
 
     private void buildChat() {
@@ -984,6 +996,7 @@ public final class MainActivity extends Activity {
                     .putBoolean("light_theme", lightTheme.isChecked())
                     .apply();
             loadTheme();
+            applyWindowTheme();
             settingsScreenVisible = false;
             buildChat();
             refreshMessages();
