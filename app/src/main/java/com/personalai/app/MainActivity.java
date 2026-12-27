@@ -11,6 +11,8 @@ import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.text.InputType;
+import android.text.Editable;
+import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -19,6 +21,7 @@ import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -55,6 +58,10 @@ public final class MainActivity extends Activity {
     private String generationConversationId;
     private long generationToken;
     private StringBuilder draft = new StringBuilder();
+    private boolean memoryScreenVisible;
+    private EditText memorySearchField;
+    private LinearLayout memoryList;
+    private String memoryCategoryFilter = "All";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
@@ -484,61 +491,174 @@ public final class MainActivity extends Activity {
     }
 
     private void showMemories() {
-        List<AppDb.Memory> items = db.memories(null);
-        boolean semanticEnabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
-        boolean installed = embeddingEngine.isInstalled();
-        String[] labels = new String[items.size() + 5];
-        labels[0] = "+ Add memory";
-        labels[1] = "Search memories";
-        labels[2] = "Memory recall: " +
-                (getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true) ? "On" : "Off");
-        labels[3] = "Automatic extraction: " +
-                (getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true) ? "On" : "Off");
-        labels[4] = "Semantic retrieval: " + (semanticEnabled ? "On" : "Off")
-                + (installed ? " · model installed" : " · download local model (~23 MB)");
-        for (int i = 0; i < items.size(); i++) {
-            AppDb.Memory memory = items.get(i);
-            labels[i + 5] = (memory.pinned ? "★ " : "") + "[" + memory.category + "] " + memory.content;
+        memoryScreenVisible = true;
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(16), dp(10), dp(16), dp(10));
+        setContentView(root);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("‹", 32, TEXT, false);
+        back.setGravity(Gravity.CENTER);
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        back.setOnClickListener(v -> {
+            memoryScreenVisible = false;
+            buildChat();
+            refreshMessages();
+        });
+        TextView heading = text("Memory", 23, TEXT, true);
+        header.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
+        header.addView(topButton("+ Add", v -> editMemory(null)), wrap());
+        root.addView(header);
+
+        statusView = text("Your personal context, stored on this device.", 12, MUTED, false);
+        root.addView(statusView, new LinearLayout.LayoutParams(-1, dp(28)));
+
+        memorySearchField = editField("", false);
+        memorySearchField.setHint("Search saved memories");
+        root.addView(memorySearchField, new LinearLayout.LayoutParams(-1, dp(48)));
+
+        HorizontalScrollView categoriesScroll = new HorizontalScrollView(this);
+        categoriesScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout categories = new LinearLayout(this);
+        categories.setGravity(Gravity.CENTER_VERTICAL);
+        String[] categoryNames = {"All", "Personal", "Preferences", "Projects", "Goals", "Work", "Education", "Other"};
+        for (String category : categoryNames) {
+            Button chip = topButton(category, v -> {
+                memoryCategoryFilter = category;
+                renderMemoryList();
+            });
+            chip.setTextColor(category.equals(memoryCategoryFilter) ? ACCENT : MUTED);
+            categories.addView(chip, wrap());
         }
-        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Personal memory")
-                .setItems(labels, (d, index) -> {
-                    if (index == 0) editMemory(null);
-                    else if (index == 1) searchMemories();
-                    else if (index == 2) {
-                        boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
-                        getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", !enabled).apply();
-                        toast("Memory recall " + (!enabled ? "enabled" : "disabled"));
-                    } else if (index == 3) {
-                        boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true);
-                        getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", !enabled).apply();
-                        toast("Automatic extraction " + (!enabled ? "enabled" : "disabled"));
-                    } else if (index == 4) {
-                        boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
-                        if (enabled) {
-                            getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
-                            toast("Semantic retrieval disabled. Keyword search remains available.");
-                        } else if (embeddingEngine.isInstalled()) {
-                            getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", true).apply();
-                            indexExistingMemories();
-                        } else {
-                            new AlertDialog.Builder(this)
-                                    .setTitle("Install local semantic memory?")
-                                    .setMessage("Download the quantized MiniLM embedding model (about 23 MB). It runs on this phone; your memories are not sent to an embedding service. Keyword retrieval continues to work without it.")
-                                    .setNegativeButton("Not now", null)
-                                    .setPositiveButton("Download", (x, y) -> installEmbeddingModel())
-                                    .show();
-                        }
-                    } else editMemory(items.get(index - 5));
-                })
-                .setPositiveButton(items.isEmpty() ? "Done" : "Clear memories", items.isEmpty() ? null : (d, w) ->
-                        new AlertDialog.Builder(this).setMessage("Delete all saved memories?")
-                                .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> {
-                                    db.clearMemories();
-                                    toast("Memories cleared.");
-                                }).show())
-                .create();
-        dialog.show();
-        if (items.isEmpty()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Done");
+        categoriesScroll.addView(categories);
+        root.addView(categoriesScroll);
+
+        LinearLayout controls = new LinearLayout(this);
+        controls.setOrientation(LinearLayout.VERTICAL);
+        controls.setPadding(0, dp(4), 0, dp(8));
+        CheckBox recall = new CheckBox(this);
+        recall.setText("Use saved memories in chat");
+        recall.setTextColor(TEXT);
+        recall.setChecked(getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true));
+        recall.setOnCheckedChangeListener((button, checked) ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", checked).apply());
+        controls.addView(recall);
+        CheckBox automatic = new CheckBox(this);
+        automatic.setText("Automatically extract useful memories");
+        automatic.setTextColor(TEXT);
+        automatic.setChecked(getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true));
+        automatic.setOnCheckedChangeListener((button, checked) ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", checked).apply());
+        controls.addView(automatic);
+        CheckBox semantic = new CheckBox(this);
+        semantic.setText("Semantic retrieval (local model)");
+        semantic.setTextColor(TEXT);
+        semantic.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false));
+        semantic.setOnCheckedChangeListener((button, checked) -> {
+            if (!checked) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
+                return;
+            }
+            if (embeddingEngine.isInstalled()) {
+                getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", true).apply();
+                indexExistingMemories();
+            } else {
+                semantic.setChecked(false);
+                new AlertDialog.Builder(this)
+                        .setTitle("Install local semantic model?")
+                        .setMessage("Download the quantized MiniLM embedding model (about 23 MB). It runs entirely on this phone. Keyword search works without this optional download.")
+                        .setNegativeButton("Not now", null)
+                        .setPositiveButton("Download", (dialog, which) -> installEmbeddingModel())
+                        .show();
+            }
+        });
+        controls.addView(semantic);
+        Button modelButton = topButton(embeddingEngine.isInstalled() ? "Re-index saved memories" : "Download local embedding model · ~23 MB",
+                v -> {
+                    if (embeddingEngine.isInstalled()) indexExistingMemories();
+                    else installEmbeddingModel();
+                });
+        controls.addView(modelButton, new LinearLayout.LayoutParams(-1, dp(42)));
+        root.addView(controls);
+
+        ScrollView listScroll = new ScrollView(this);
+        listScroll.setFillViewport(true);
+        memoryList = new LinearLayout(this);
+        memoryList.setOrientation(LinearLayout.VERTICAL);
+        memoryList.setPadding(0, dp(6), 0, dp(18));
+        listScroll.addView(memoryList);
+        root.addView(listScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        memorySearchField.addTextChangedListener(new TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { renderMemoryList(); }
+            @Override public void afterTextChanged(Editable s) {}
+        });
+        renderMemoryList();
+    }
+
+    private void renderMemoryList() {
+        if (!memoryScreenVisible || memoryList == null) return;
+        memoryList.removeAllViews();
+        String query = memorySearchField == null ? "" : memorySearchField.getText().toString();
+        List<AppDb.Memory> items = db.memories(query);
+        int shown = 0;
+        for (AppDb.Memory memory : items) {
+            if (!"All".equals(memoryCategoryFilter)
+                    && !memoryCategoryFilter.equalsIgnoreCase(memory.category)) continue;
+            shown++;
+            LinearLayout item = new LinearLayout(this);
+            item.setOrientation(LinearLayout.VERTICAL);
+            item.setPadding(dp(14), dp(12), dp(14), dp(10));
+            item.setBackground(round(SURFACE, 16));
+            LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, -2);
+            itemParams.bottomMargin = dp(10);
+            memoryList.addView(item, itemParams);
+
+            LinearLayout title = new LinearLayout(this);
+            title.setGravity(Gravity.CENTER_VERTICAL);
+            TextView category = text(memory.category.toUpperCase(Locale.ROOT), 10, ACCENT, true);
+            category.setLetterSpacing(0.08f);
+            title.addView(category, new LinearLayout.LayoutParams(0, -2, 1));
+            if (memory.pinned) title.addView(text("PINNED", 10, MUTED, true));
+            item.addView(title);
+
+            TextView fact = text(memory.content, 16, TEXT, false);
+            fact.setPadding(0, dp(8), 0, dp(8));
+            fact.setTextIsSelectable(true);
+            item.addView(fact);
+
+            if (memory.sourceId != null && !memory.sourceId.isEmpty()) {
+                String sourceTitle = db.conversationTitle(memory.sourceId);
+                TextView source = text("Source · " + (sourceTitle.isEmpty() ? "Previous conversation" : sourceTitle), 11, MUTED, false);
+                item.addView(source);
+            }
+
+            LinearLayout actions = new LinearLayout(this);
+            actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            actions.addView(topButton(memory.pinned ? "Unpin" : "Pin",
+                    v -> { db.toggleMemoryPin(memory.id, !memory.pinned); renderMemoryList(); }), wrap());
+            actions.addView(topButton("Edit", v -> editMemory(memory)), wrap());
+            actions.addView(topButton("Delete", v -> new AlertDialog.Builder(this)
+                    .setMessage("Delete this memory?")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Delete", (dialog, which) -> {
+                        db.deleteMemory(memory.id);
+                        renderMemoryList();
+                    }).show()), wrap());
+            item.addView(actions);
+        }
+        if (shown == 0) {
+            TextView empty = text(query.trim().isEmpty()
+                    ? "No saved memories yet. Useful facts can be extracted after chats, or added manually."
+                    : "No memories match this search.", 15, MUTED, false);
+            empty.setGravity(Gravity.CENTER);
+            empty.setPadding(dp(18), dp(36), dp(18), dp(36));
+            memoryList.addView(empty, new LinearLayout.LayoutParams(-1, -2));
+        }
     }
 
     private void installEmbeddingModel() {
@@ -645,6 +765,7 @@ public final class MainActivity extends Activity {
                         queueMemoryEmbedding(memory.id, fact);
                     }
                     toast("Memory saved.");
+                    if (memoryScreenVisible) renderMemoryList();
                 });
         if (memory != null) builder.setNeutralButton(memory.pinned ? "Unpin" : "Pin", (d, w) ->
                 db.toggleMemoryPin(memory.id, !memory.pinned));
