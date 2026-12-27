@@ -30,4 +30,4 @@ This document distinguishes implemented behavior from remaining release work.
 - Optional biometric app lock.
 - Encrypted SQLite database and a documented recovery/backup strategy.
 - Real-device testing on Android 10+ ARM phones, including a first model download, on-device inference, provider streaming, and WorkManager retry after process death.
-- A signed release APK. CI builds and publishes an installable debug APK for testing. A production release must be signed with a keystore controlled by the app owner; the repository does not contain one.
+- A signed release APK. CI builds and publishes ARM-specific installable debug APKs for testing. A production release must be signed with a keystore controlled by the app owner; the repository does not contain one.
