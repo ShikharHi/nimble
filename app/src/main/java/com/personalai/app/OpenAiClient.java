@@ -38,8 +38,8 @@ final class OpenAiClient {
                 if (!config.streaming) {
                     String response = complete(config, messages, request);
                     if (!request.cancelled && request.finish()) {
-                        main.post(() -> listener.onText(response));
-                        main.post(listener::onComplete);
+                        main.post(() -> { if (!request.cancelled) listener.onText(response); });
+                        main.post(() -> { if (!request.cancelled) listener.onComplete(); });
                     }
                     return;
                 }
@@ -79,7 +79,7 @@ final class OpenAiClient {
                     fail(request, listener, "The provider closed the stream before sending its completion marker.");
                     return;
                 }
-                if (request.finish()) main.post(listener::onComplete);
+                if (request.finish()) main.post(() -> { if (!request.cancelled) listener.onComplete(); });
             } catch (Exception e) {
                 if (!request.cancelled) fail(request, listener, readableError(e));
             } finally {
@@ -181,7 +181,7 @@ final class OpenAiClient {
     }
 
     private void fail(Request request, Listener listener, String message) {
-        if (request.finish()) main.post(() -> listener.onError(message));
+        if (request.finish()) main.post(() -> { if (!request.cancelled) listener.onError(message); });
     }
 
     private String errorMessage(HttpURLConnection connection, int status) {
