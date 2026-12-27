@@ -268,6 +268,7 @@ final class AppDb extends SQLiteOpenHelper {
     }
     void updateMemory(long id, String category, String content) {
         ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content);
+        v.putNull("embedding");
         v.put("updated_at", System.currentTimeMillis());
         getWritableDatabase().update("memories", v, "id=?", new String[]{Long.toString(id)});
     }
@@ -277,6 +278,13 @@ final class AppDb extends SQLiteOpenHelper {
     }
     void deleteMemory(long id) { getWritableDatabase().delete("memories", "id=?", new String[]{Long.toString(id)}); }
     void clearMemories() { getWritableDatabase().delete("memories", null, null); }
+    long findMemoryId(String content, String sourceId) {
+        try (Cursor c = getReadableDatabase().query("memories", new String[]{"id"}, "content=? AND source_id=?",
+                new String[]{content, sourceId == null ? "" : sourceId}, null, null, "id DESC", "1")) {
+            return c.moveToFirst() ? c.getLong(0) : -1L;
+        }
+    }
+
     void setMemoryEmbedding(long memoryId, float[] vector) {
         if (vector == null || vector.length == 0) return;
         ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
