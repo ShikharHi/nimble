@@ -31,6 +31,7 @@ import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -1054,6 +1055,16 @@ public final class MainActivity extends Activity {
     }
     private LinearLayout.LayoutParams wrap() { return new LinearLayout.LayoutParams(-2, dp(48)); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    @Override public void onBackPressed() {
+        if (memoryScreenVisible) {
+            memoryScreenVisible = false;
+            buildChat();
+            refreshMessages();
+            return;
+        }
+        super.onBackPressed();
+    }
 
     @Override protected void onDestroy() {
         destroyed = true;
