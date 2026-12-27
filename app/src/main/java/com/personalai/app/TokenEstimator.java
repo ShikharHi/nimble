@@ -23,5 +23,19 @@ final class TokenEstimator {
         return text.substring(0, low).trim() + " … [trimmed to fit the model context]";
     }
 
+    static String limitTail(String text, int tokenBudget) {
+        if (text == null || text.isEmpty() || tokenBudget <= 0) return "";
+        if (estimate(text) <= tokenBudget) return text;
+        String marker = "[earlier part of this message omitted] … ";
+        int low = 0, high = text.length();
+        while (low < high) {
+            int mid = (low + high + 1) >>> 1;
+            String candidate = marker + text.substring(text.length() - mid);
+            if (estimate(candidate) <= tokenBudget) low = mid;
+            else high = mid - 1;
+        }
+        return marker + text.substring(text.length() - low);
+    }
+
     private TokenEstimator() {}
 }
