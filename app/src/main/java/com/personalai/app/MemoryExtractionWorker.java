@@ -17,11 +17,16 @@ public final class MemoryExtractionWorker extends Worker {
         super(context, parameters);
     }
 
+    private void setStatus(String status) {
+        getApplicationContext().getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                .edit().putString("memory_status", status).apply();
+    }
+
     @NonNull @Override public Result doWork() {
         Context context = getApplicationContext();
         String conversationId = getInputData().getString("conversation_id");
         String providerId = getInputData().getString("provider_id");
-        if (conversationId == null || providerId == null) return Result.failure();
+        if (conversationId == null || providerId == null) { setStatus("failed"); return Result.failure(); }
 
         AppDb db = new AppDb(context);
         LocalEmbeddingEngine embeddings = new LocalEmbeddingEngine(context);
@@ -33,12 +38,12 @@ public final class MemoryExtractionWorker extends Worker {
             for (ApiConfig item : db.providers()) {
                 if (providerId.equals(item.id)) { config = item; break; }
             }
-            if (config == null) return Result.failure();
+            if (config == null) { setStatus("failed"); return Result.failure(); }
             config.token = new SecretStore(context).get("token_" + config.id);
-            if (config.token == null || config.token.trim().isEmpty()) return Result.failure();
+            if (config.token == null || config.token.trim().isEmpty()) { setStatus("failed"); return Result.failure(); }
 
             List<ChatMessage> transcript = db.messages(conversationId, 32);
-            if (transcript.size() < 2) return Result.success();
+            if (transcript.size() < 2) { setStatus("success"); return Result.success(); }
             long sourceMessageId = db.latestMessageId(conversationId);
 
             StringBuilder conversation = new StringBuilder();
@@ -94,17 +99,14 @@ public final class MemoryExtractionWorker extends Worker {
                     }
                 }
             }
-            context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
-                    .putString("memory_status", "success").apply();
+            setStatus("success");
             return Result.success();
         } catch (Exception error) {
             if (getRunAttemptCount() < 8) {
-                context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
-                        .putString("memory_status", "retrying").apply();
+                setStatus("retrying");
                 return Result.retry();
             }
-            context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
-                    .putString("memory_status", "failed").apply();
+            setStatus("failed");
             return Result.failure();
         } finally {
             embeddings.close();
