@@ -235,6 +235,16 @@ final class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().update("conversations", values, "id=?", new String[]{conversationId});
     }
 
+    boolean setConversationEmbeddingForSummary(String conversationId, String expectedSummary, float[] vector) {
+        if (vector == null || vector.length == 0) return false;
+        ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vector) bytes.putFloat(value);
+        ContentValues values = new ContentValues();
+        values.put("embedding", bytes.array());
+        return getWritableDatabase().update("conversations", values, "id=? AND summary=?",
+                new String[]{conversationId, expectedSummary}) > 0;
+    }
+
     String relevantConversationSummaries(String prompt, float[] queryEmbedding) {
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         final java.util.ArrayList<String> matches = new java.util.ArrayList<>();
@@ -430,6 +440,16 @@ final class AppDb extends SQLiteOpenHelper {
         ContentValues values = new ContentValues();
         values.putNull("embedding");
         getWritableDatabase().update("conversations", values, null, null);
+    }
+
+    boolean setMemoryEmbeddingForContent(long memoryId, String expectedContent, float[] vector) {
+        if (vector == null || vector.length == 0) return false;
+        ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vector) bytes.putFloat(value);
+        ContentValues values = new ContentValues();
+        values.put("embedding", bytes.array());
+        return getWritableDatabase().update("memories", values, "id=? AND content=?",
+                new String[]{Long.toString(memoryId), expectedContent}) > 0;
     }
 
     void setMemoryEmbedding(long memoryId, float[] vector) {
