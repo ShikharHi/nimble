@@ -4,7 +4,7 @@ An offline-first Android chat app for user-configured OpenAI-compatible chat-com
 
 ## Build and install
 
-Requirements: JDK 17 or newer, Android SDK Platform 24 or newer, Gradle 8.9 or newer, and Maven Central access. Set `ANDROID_SDK_ROOT` if the SDK is not configured automatically.
+Requirements: JDK 17 or newer, Android SDK Platform 35, Gradle 8.9 or newer, and Maven Central access. The app supports Android 7.0+ (API 24) and targets API 35. Set `ANDROID_SDK_ROOT` if the SDK is not configured automatically.
 
 ```sh
 ./tests/run.sh
@@ -38,11 +38,11 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - Android Keystore-encrypted provider tokens.
 - Persistent personal memories with manual editing, pinning, categories, source-conversation references, automatic durable-fact extraction, and episodic summaries.
 - Hybrid keyword + optional on-device semantic retrieval using a quantized MiniLM model downloaded on demand (about 23 MB); embeddings are generated and stored locally.
-- Dedicated searchable memory screen with category filters, manual editing, pinning, source conversation references, and controls for recall, extraction, and semantic retrieval.
+- Dedicated searchable memory screen with category filters, manual editing, pinning, source conversation links, JSON export/import, clear-all controls, and settings for recall, extraction, and semantic retrieval.
 - Bounded context assembly using estimated tokens, recent messages, episodic summaries, and retrieved memories.
 - Native Markdown, tables, and local Prism4j syntax highlighting for common code languages.
 - Durable WorkManager memory extraction with exponential retry after provider/network failures.
-- No telemetry, analytics, or mandatory backend.
+- Personal AI name, preferred form of address, personality/response-style settings, and dark/light themes.\n- No telemetry, analytics, or mandatory backend.
 
 ## Architecture
 
@@ -56,7 +56,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference.
 - Markwon + Prism4j: native Markdown, tables, and code syntax highlighting.
 
-See [docs/architecture.md](docs/architecture.md) and [docs/database.md](docs/database.md).
+See [docs/architecture.md](docs/architecture.md), [docs/database.md](docs/database.md), and [docs/third-party-models.md](docs/third-party-models.md).
 
 ## Limitations
 
