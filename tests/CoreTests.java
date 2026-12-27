@@ -59,7 +59,9 @@ public final class CoreTests {
     private static void memoryDeduplication() {
         List<String> existing = Arrays.asList("Prefers concise answers", "Project: garden redesign");
         check(MemoryDeduplicator.isDuplicate(existing, "prefers concise answers"), "case-insensitive exact duplicate");
-        check(MemoryDeduplicator.isDuplicate(existing, "concise answers"), "contained duplicate");
+        check(!MemoryDeduplicator.isDuplicate(existing, "concise answers"), "partial fact is not discarded");
+        check(MemoryDeduplicator.isDuplicate(existing, "answers concise prefers"), "same fact with reordered words");
+        check(!MemoryDeduplicator.isDuplicate(existing, "Project: garden redesign with native plants"), "new detail is retained");
         check(!MemoryDeduplicator.isDuplicate(existing, "Lives in Oslo"), "distinct fact");
         check(MemoryDeduplicator.isDuplicate(existing, "  "), "empty memory rejected");
     }
