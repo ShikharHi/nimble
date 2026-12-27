@@ -175,6 +175,7 @@ final class OpenAiClient {
             return false;
         } catch (Exception e) {
             fail(request, listener, "The provider sent an unreadable streaming response.");
+            request.cancel();
             return false;
         }
     }
