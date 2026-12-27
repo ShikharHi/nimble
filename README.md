@@ -9,10 +9,10 @@ Requirements: JDK 17 or newer, Android SDK Platform 35, Gradle 8.9 or newer, and
 ```sh
 ./tests/run.sh
 ./build.sh
-adb install -r app/build/outputs/apk/debug/app-debug.apk
+adb install -r app/build/outputs/apk/debug/app-arm64-v8a-debug.apk
 ```
 
-The default build is a **debug** APK signed with a local debug key. It is for device testing, not app-store publishing. Successful CI runs also publish this debug APK as a 7-day GitHub Actions artifact. To build a release APK, provide a private keystore and its credentials through environment variables:
+The default build is a **debug** APK signed with a local debug key. It is for device testing, not app-store publishing. Successful CI runs also publish ARM-specific debug APKs as a 7-day GitHub Actions artifact. The build excludes x86 native libraries to avoid shipping unused ONNX Runtime binaries. To build a release APK, provide a private keystore and its credentials through environment variables:
 
 ```sh
 BUILD_TYPE=release \
