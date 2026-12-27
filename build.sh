@@ -3,12 +3,17 @@ set -eu
 ROOT=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/usr/lib/android-sdk}}"
 PLATFORM="${ANDROID_PLATFORM:-android-23}"
+BUILD_TYPE="${BUILD_TYPE:-debug}"
+case "$BUILD_TYPE" in
+  debug|release) ;;
+  *) echo "BUILD_TYPE must be debug or release." >&2; exit 1 ;;
+esac
 ANDROID_JAR="$SDK/platforms/$PLATFORM/android.jar"
 TOOLS="$SDK/build-tools/debian"
 JAVA_HOME="${JAVA_HOME:-}"
 JAVA="$JAVA_HOME/bin/java"
 JAVAC="$JAVA_HOME/bin/javac"
-OUT="$ROOT/build/app/outputs/flutter-apk/app-release.apk"
+OUT="$ROOT/build/outputs/apk/$BUILD_TYPE/app-$BUILD_TYPE.apk"
 mkdir -p "$ROOT/build/classes" "$ROOT/build/retro" "$ROOT/build/dex" "$ROOT/build/tools" "$(dirname "$OUT")"
 if [ ! -x "$JAVA" ] || [ ! -x "$JAVAC" ]; then
   echo "Set JAVA_HOME to a JDK 8 installation (Retrolambda and dx require Java 8 bytecode tooling)." >&2
@@ -51,12 +56,28 @@ cp "$ROOT/build/resources.ap_" "$ROOT/build/unsigned.apk"
 cp "$ROOT/build/dex/classes.dex" "$ROOT/build/classes.dex"
 (cd "$ROOT/build" && "$TOOLS/aapt" add "$ROOT/build/unsigned.apk" classes.dex >/dev/null)
 "$TOOLS/zipalign" -f 4 "$ROOT/build/unsigned.apk" "$ROOT/build/aligned.apk"
-if [ ! -f "$ROOT/build/release.keystore" ]; then
-  keytool -genkeypair -keystore "$ROOT/build/release.keystore" -storepass android -keypass android \
-    -alias personal-ai -keyalg RSA -keysize 2048 -validity 10000 \
-    -dname "CN=Personal AI, OU=Local Build, O=Personal AI, C=US" >/dev/null 2>&1
+
+if [ "$BUILD_TYPE" = "debug" ]; then
+  KEYSTORE="$ROOT/build/debug.keystore"
+  if [ ! -f "$KEYSTORE" ]; then
+    keytool -genkeypair -keystore "$KEYSTORE" -storepass android -keypass android \
+      -alias androiddebugkey -keyalg RSA -keysize 2048 -validity 10000 \
+      -dname "CN=Android Debug, O=Android, C=US" >/dev/null 2>&1
+  fi
+  "$TOOLS/apksigner" sign --ks "$KEYSTORE" --ks-pass pass:android \
+    --key-pass pass:android --out "$OUT" "$ROOT/build/aligned.apk"
+else
+  : "${RELEASE_KEYSTORE:?Set RELEASE_KEYSTORE to your private release keystore path}"
+  : "${RELEASE_STORE_PASSWORD:?Set RELEASE_STORE_PASSWORD}"
+  : "${RELEASE_KEY_ALIAS:?Set RELEASE_KEY_ALIAS}"
+  : "${RELEASE_KEY_PASSWORD:?Set RELEASE_KEY_PASSWORD}"
+  if [ ! -f "$RELEASE_KEYSTORE" ]; then
+    echo "RELEASE_KEYSTORE does not exist: $RELEASE_KEYSTORE" >&2
+    exit 1
+  fi
+  "$TOOLS/apksigner" sign --ks "$RELEASE_KEYSTORE" --ks-pass env:RELEASE_STORE_PASSWORD \
+    --ks-key-alias "$RELEASE_KEY_ALIAS" --key-pass env:RELEASE_KEY_PASSWORD \
+    --out "$OUT" "$ROOT/build/aligned.apk"
 fi
-"$TOOLS/apksigner" sign --ks "$ROOT/build/release.keystore" --ks-pass pass:android \
-  --key-pass pass:android --out "$OUT" "$ROOT/build/aligned.apk"
 "$TOOLS/apksigner" verify --verbose "$OUT"
 echo "APK: $OUT"
