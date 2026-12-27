@@ -178,6 +178,11 @@ public final class AppDbTest {
             while (cursor.moveToNext()) if ("embedding".equals(cursor.getString(1))) found = true;
             assertTrue(found);
         }
+        try (android.database.Cursor cursor = db.getReadableDatabase().rawQuery("PRAGMA table_info(conversations)", null)) {
+            boolean found = false;
+            while (cursor.moveToNext()) if ("embedding".equals(cursor.getString(1))) found = true;
+            assertTrue(found);
+        }
     }
 
     @Test public void semanticEpisodicRecallFindsPastConversationSummary() {
@@ -201,5 +206,24 @@ public final class AppDbTest {
 
         assertTrue(retrieved.contains("local Android application"));
         assertFalse(retrieved.contains("What did I tell you earlier"));
+    }
+
+    @Test public void staleExtractionCannotOverwriteANewerConversationSummary() {
+        String id = db.createConversation();
+        db.addMessage(id, "user", "First discussion");
+        long firstMessage = db.latestMessageId(id);
+        assertTrue(db.setSummaryIfLatest(id, "Summary from first discussion", firstMessage));
+        db.addMessage(id, "user", "Newer discussion");
+
+        assertFalse(db.setSummaryIfLatest(id, "Stale summary", firstMessage));
+        assertEquals("Summary from first discussion", db.summary(id));
+    }
+
+    @Test public void updatingSummaryClearsItsOldSemanticVector() {
+        String id = db.createConversation();
+        db.setSummary(id, "Original summary");
+        db.setConversationEmbedding(id, new float[]{1f, 0f});
+        db.setSummary(id, "Updated summary");
+        assertEquals(1, db.conversationSummariesMissingEmbeddings().size());
     }
 }
