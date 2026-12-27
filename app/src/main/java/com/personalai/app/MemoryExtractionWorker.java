@@ -63,6 +63,7 @@ public final class MemoryExtractionWorker extends Worker {
             request.put(new JSONObject().put("role", "user").put("content", conversation.toString()));
 
             String response = new OpenAiClient().complete(config, request);
+            if (isStopped()) return Result.success();
             int jsonStart = response.indexOf('{'), jsonEnd = response.lastIndexOf('}');
             if (jsonStart < 0 || jsonEnd <= jsonStart) throw new IllegalArgumentException("Invalid memory response.");
             JSONObject extracted = new JSONObject(response.substring(jsonStart, jsonEnd + 1));
@@ -74,7 +75,8 @@ public final class MemoryExtractionWorker extends Worker {
             if (summary.length() > 1200) summary = summary.substring(0, 1200);
             boolean semanticEnabled = context.getSharedPreferences(
                     "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
-            boolean summarySaved = !summary.isEmpty() && db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
+            boolean summarySaved = !summary.isEmpty() && !isStopped()
+                    && db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
             if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()
                     && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
                     .getBoolean("semantic_memory", false)) {
@@ -91,7 +93,7 @@ public final class MemoryExtractionWorker extends Worker {
                 for (int i = 0; i < Math.min(facts.length(), 8); i++) {
                     JSONObject fact = facts.optJSONObject(i);
                     if (fact == null) continue;
-                    if (db.latestMessageId(conversationId) != sourceMessageId) return Result.success();
+                    if (isStopped() || db.latestMessageId(conversationId) != sourceMessageId) return Result.success();
                     String content = fact.optString("content", "").trim();
                     if (content.isEmpty()) continue;
                     if (content.length() > 300) content = content.substring(0, 300).trim();
