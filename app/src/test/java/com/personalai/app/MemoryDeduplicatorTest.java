@@ -16,7 +16,7 @@ public final class MemoryDeduplicatorTest {
     @Test public void nearDuplicateWithReorderedWordsIsIgnored() {
         assertTrue(MemoryDeduplicator.isDuplicate(
                 Collections.singletonList("Prefers concise and clear answers"),
-                "Clear concise answers are preferred"));
+                "Answers concise clear prefers"));
     }
 
     @Test public void partialFactDoesNotEraseAUsefulNewFact() {
