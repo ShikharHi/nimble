@@ -22,6 +22,11 @@ public final class MockProviderTests {
     public static void main(String[] args) throws Exception {
         HttpServer server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
         server.createContext("/v1/chat/completions", MockProviderTests::handle);
+        server.createContext("/redirect/chat/completions", exchange -> {
+            exchange.getResponseHeaders().add("Location", "/v1/chat/completions");
+            exchange.sendResponseHeaders(302, -1);
+            exchange.close();
+        });
         server.start();
         try {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
@@ -29,6 +34,8 @@ public final class MockProviderTests {
             testSseStreaming(baseUrl);
             testTruncatedStream(baseUrl);
             testRateLimit(baseUrl);
+            testManagedHeadersRejected(baseUrl);
+            testRedirectIsNotFollowed(baseUrl);
             System.out.println("Mock provider integration tests passed.");
         } finally {
             server.stop(0);
@@ -106,6 +113,23 @@ public final class MockProviderTests {
         Capture capture = invoke(config, new JSONArray().put(new JSONObject().put("role", "user").put("content", "hello")));
         check(capture.error != null && capture.error.contains("429") && capture.error.contains("slow down"),
                 "HTTP rate limit parsed");
+    }
+
+    private static void testManagedHeadersRejected(String baseUrl) throws Exception {
+        ApiConfig config = config(baseUrl, false);
+        config.headers = "Content-Length: 0";
+        Capture capture = invoke(config,
+                new JSONArray().put(new JSONObject().put("role", "user").put("content", "hello")));
+        check(capture.error != null && capture.error.contains("managed by the app"),
+                "transport-managed headers cannot be overridden");
+    }
+
+    private static void testRedirectIsNotFollowed(String baseUrl) throws Exception {
+        ApiConfig config = config(baseUrl.replace("/v1", "/redirect"), false);
+        Capture capture = invoke(config,
+                new JSONArray().put(new JSONObject().put("role", "user").put("content", "hello")));
+        check(capture.error != null && capture.error.contains("redirected this request"),
+                "provider redirects are rejected");
     }
 
     private static Capture invoke(ApiConfig config, JSONArray messages) throws Exception {

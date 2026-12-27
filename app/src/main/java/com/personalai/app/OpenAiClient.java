@@ -13,6 +13,9 @@ import java.io.OutputStream;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.charset.StandardCharsets;
+import java.util.Arrays;
+import java.util.HashSet;
+import java.util.Locale;
 import java.util.Set;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
@@ -26,6 +29,10 @@ final class OpenAiClient {
         void onError(String message);
     }
 
+    private static final Set<String> MANAGED_HEADERS = new HashSet<>(Arrays.asList(
+            "host", "content-length", "transfer-encoding", "connection",
+            "content-type", "accept", "proxy-authorization", "proxy-connection",
+            "cookie", "cookie2", "expect", "upgrade", "te"));
     private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
         Thread thread = new Thread(r, "personal-ai-http");
         thread.setDaemon(true);
@@ -136,6 +143,7 @@ final class OpenAiClient {
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         request.attach(connection);
         connection.setRequestMethod("POST");
+        connection.setInstanceFollowRedirects(false);
         int timeout = Math.max(5, Math.min(config.timeoutSeconds, 300)) * 1000;
         connection.setConnectTimeout(timeout);
         connection.setReadTimeout(timeout);
@@ -146,14 +154,24 @@ final class OpenAiClient {
             connection.setRequestProperty("Authorization", "Bearer " + config.token.trim());
         }
         if (config.headers != null) {
-            for (String header : config.headers.split("\\r?\\n")) {
+            for (String header : config.headers.split("\\r?\\n", -1)) {
+                if (header.trim().isEmpty()) continue;
                 int colon = header.indexOf(':');
-                if (colon > 0) {
-                    String name = header.substring(0, colon).trim();
-                    if (!"authorization".equalsIgnoreCase(name)) {
-                        connection.setRequestProperty(name, header.substring(colon + 1).trim());
-                    }
+                if (colon <= 0) {
+                    throw new IllegalArgumentException("Invalid custom header. Use Name: value on each line.");
                 }
+                String name = header.substring(0, colon).trim();
+                String value = header.substring(colon + 1).trim();
+                if (!name.matches("[!#$%&'*+.^_|~0-9A-Za-z-]+")
+                        || value.indexOf('\r') >= 0 || value.indexOf('\n') >= 0) {
+                    throw new IllegalArgumentException("Invalid custom header name or value.");
+                }
+                // The API token is the sole source of Authorization; ignore attempted overrides.
+                if ("authorization".equalsIgnoreCase(name)) continue;
+                if (MANAGED_HEADERS.contains(name.toLowerCase(Locale.ROOT))) {
+                    throw new IllegalArgumentException("The '" + name + "' header is managed by the app and cannot be overridden.");
+                }
+                connection.setRequestProperty(name, value);
             }
         }
         JSONObject body = ChatRequestBuilder.build(config, messages, stream);
@@ -199,6 +217,8 @@ final class OpenAiClient {
         } catch (Exception ignored) {}
         String hint;
         switch (status) {
+            case 300: case 301: case 302: case 303: case 304: case 307: case 308:
+                hint = "The provider redirected this request. Redirects are disabled for security; enter the final API URL."; break;
             case 401: hint = "Check the API token (HTTP 401)."; break;
             case 403: hint = "The provider denied this request (HTTP 403)."; break;
             case 404: hint = "Check the base URL and model ID (HTTP 404)."; break;

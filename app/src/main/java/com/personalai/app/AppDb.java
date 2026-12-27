@@ -63,23 +63,24 @@ final class AppDb extends SQLiteOpenHelper {
         return result;
     }
 
-    void addMessage(String conversationId, String role, String content) {
+    long addMessage(String conversationId, String role, String content) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
-            insertMessageAndUpdateConversation(db, conversationId, role, content);
+            long messageId = insertMessageAndUpdateConversation(db, conversationId, role, content);
             db.setTransactionSuccessful();
+            return messageId;
         } finally {
             db.endTransaction();
         }
     }
 
-    private void insertMessageAndUpdateConversation(SQLiteDatabase db, String conversationId, String role, String content) {
+    private long insertMessageAndUpdateConversation(SQLiteDatabase db, String conversationId, String role, String content) {
         long now = System.currentTimeMillis();
         ContentValues values = new ContentValues();
         values.put("conversation_id", conversationId); values.put("role", role);
         values.put("content", content); values.put("created_at", now);
-        db.insertOrThrow("messages", null, values);
+        long messageId = db.insertOrThrow("messages", null, values);
         db.execSQL("UPDATE conversations SET updated_at=? WHERE id=?", new Object[]{now, conversationId});
         if ("user".equals(role)) {
             try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM messages WHERE conversation_id=? AND role='user'", new String[]{conversationId})) {
@@ -90,6 +91,7 @@ final class AppDb extends SQLiteOpenHelper {
                 }
             }
         }
+        return messageId;
     }
 
     List<ChatMessage> messages(String conversationId, int limit) {
@@ -122,10 +124,64 @@ final class AppDb extends SQLiteOpenHelper {
                 "id=(SELECT id FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1)",
                 new String[]{conversationId});
     }
-    void updateLastUser(String conversationId, String content) {
-        getWritableDatabase().execSQL(
-                "UPDATE messages SET content=?,created_at=? WHERE id=(SELECT id FROM messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1)",
-                new Object[]{content, System.currentTimeMillis(), conversationId});
+    boolean editUserMessageAndDeleteFollowing(String conversationId, long messageId, String content) {
+        if (content == null || content.trim().isEmpty()) return false;
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            long now = System.currentTimeMillis();
+            ContentValues edited = new ContentValues();
+            edited.put("content", content.trim());
+            edited.put("created_at", now);
+            int changed = db.update("messages", edited,
+                    "id=? AND conversation_id=? AND role='user'",
+                    new String[]{Long.toString(messageId), conversationId});
+            if (changed == 0) return false;
+
+            db.delete("messages", "conversation_id=? AND id>?",
+                    new String[]{conversationId, Long.toString(messageId)});
+
+            boolean firstUserMessage;
+            try (Cursor c = db.rawQuery(
+                    "SELECT COUNT(*) FROM messages WHERE conversation_id=? AND role='user' AND id<?",
+                    new String[]{conversationId, Long.toString(messageId)})) {
+                firstUserMessage = c.moveToFirst() && c.getInt(0) == 0;
+            }
+            ContentValues conversation = new ContentValues();
+            conversation.put("summary", "");
+            conversation.put("updated_at", now);
+            if (firstUserMessage) {
+                conversation.put("title", content.trim().length() > 48
+                        ? content.trim().substring(0, 48) : content.trim());
+            }
+            db.update("conversations", conversation, "id=?", new String[]{conversationId});
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    boolean removeAssistantMessageAndFollowing(String conversationId, long messageId) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            try (Cursor c = db.query("messages", new String[]{"id"}, 
+                    "id=? AND conversation_id=? AND role='assistant'",
+                    new String[]{Long.toString(messageId), conversationId}, null, null, null)) {
+                if (!c.moveToFirst()) return false;
+            }
+            db.delete("messages", "conversation_id=? AND id>=?",
+                    new String[]{conversationId, Long.toString(messageId)});
+            ContentValues conversation = new ContentValues();
+            conversation.put("summary", "");
+            conversation.put("updated_at", System.currentTimeMillis());
+            db.update("conversations", conversation, "id=?", new String[]{conversationId});
+            db.setTransactionSuccessful();
+            return true;
+        } finally {
+            db.endTransaction();
+        }
     }
 
     void setSummary(String conversationId, String summary) {
@@ -150,8 +206,12 @@ final class AppDb extends SQLiteOpenHelper {
         ContentValues v = new ContentValues(); v.put("archived", 1);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
+    void unarchive(String id) {
+        ContentValues v = new ContentValues(); v.put("archived", 0);
+        getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
+    }
     void deleteConversation(String id) {
-        getWritableDatabase().delete("messages", "conversation_id=?", new String[]{id});
+        // The messages table has ON DELETE CASCADE; deleting the parent row is atomic.
         getWritableDatabase().delete("conversations", "id=?", new String[]{id});
     }
     List<Memory> memories(String query) {

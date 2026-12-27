@@ -59,6 +59,47 @@ public final class AppDbTest {
         assertEquals("Original assistant response", db.messages(id, 20).get(1).content);
     }
 
+    @Test public void editingAnOlderUserMessageRemovesOnlyLaterTurns() {
+        String id = db.createConversation();
+        db.addMessage(id, "user", "Original first question");
+        db.addMessage(id, "assistant", "First answer");
+        db.addMessage(id, "user", "Second question");
+        db.addMessage(id, "assistant", "Second answer");
+        db.setSummary(id, "Summary that is now stale");
+        long selectedId = db.messages(id, 20).get(0).id;
+
+        assertTrue(db.editUserMessageAndDeleteFollowing(id, selectedId, "Corrected first question"));
+
+        assertEquals(1, db.messages(id, 20).size());
+        assertEquals("Corrected first question", db.messages(id, 20).get(0).content);
+        assertEquals("Corrected first question", db.conversations(true).get(0).title);
+        assertEquals("", db.summary(id));
+    }
+
+    @Test public void regeneratingAnOlderAssistantMessageRemovesFollowingTurns() {
+        String id = db.createConversation();
+        db.addMessage(id, "user", "First question");
+        long responseId = db.addMessage(id, "assistant", "First answer");
+        db.addMessage(id, "user", "Second question");
+        db.addMessage(id, "assistant", "Second answer");
+
+        assertTrue(db.removeAssistantMessageAndFollowing(id, responseId));
+
+        assertEquals(1, db.messages(id, 20).size());
+        assertEquals("First question", db.messages(id, 20).get(0).content);
+    }
+
+    @Test public void archivedConversationsCanBeRestored() {
+        String id = db.createConversation();
+        db.archive(id);
+        assertTrue(db.conversations(false).isEmpty());
+
+        db.unarchive(id);
+
+        assertEquals(1, db.conversations(false).size());
+        assertEquals(id, db.conversations(false).get(0).id);
+    }
+
     @Test public void memoryDeduplicationIsPersisted() {
         db.saveMemory("preference", "Prefers concise answers", "conversation-a");
         db.saveMemory("preference", "prefers concise answers", "conversation-b");

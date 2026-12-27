@@ -142,6 +142,11 @@ public final class MainActivity extends Activity {
             showProviders();
             return;
         }
+        if (config.token == null || config.token.trim().isEmpty()) {
+            toast("Add an API token in provider settings before sending.");
+            showProviders();
+            return;
+        }
         if (conversationId == null) conversationId = db.createConversation();
         db.addMessage(conversationId, "user", text);
         composer.setText("");
@@ -190,9 +195,9 @@ public final class MainActivity extends Activity {
             @Override public void onComplete() {
                 if (destroyed) return;
                 if (responseDraft.length() > 0) {
-                    db.addMessage(targetConversation, "assistant", responseDraft.toString());
+                    long assistantMessageId = db.addMessage(targetConversation, "assistant", responseDraft.toString());
                     if (targetConversation.equals(conversationId)) {
-                        attachMessageActions(live, "assistant", responseDraft.toString());
+                        attachMessageActions(live, "assistant", responseDraft.toString(), assistantMessageId);
                         statusView.setText("");
                         refreshTitle();
                     }
@@ -207,11 +212,12 @@ public final class MainActivity extends Activity {
             }
             @Override public void onError(String message) {
                 if (destroyed) return;
-                if (responseDraft.length() > 0) db.addMessage(targetConversation, "assistant", responseDraft.toString());
+                long assistantMessageId = responseDraft.length() > 0
+                        ? db.addMessage(targetConversation, "assistant", responseDraft.toString()) : -1L;
                 if (targetConversation.equals(conversationId)) {
                     live.setText((responseDraft.length() == 0 ? "" : responseDraft + "\n\n") + "Request failed: " + message);
                     statusView.setText("Request failed · tap the message for options");
-                    attachMessageActions(live, "assistant", responseDraft.toString());
+                    attachMessageActions(live, "assistant", responseDraft.toString(), assistantMessageId);
                 }
                 generating = false;
                 generationConversationId = null;
@@ -227,8 +233,19 @@ public final class MainActivity extends Activity {
         if (draft.length() > 0 && targetConversation != null) db.addMessage(targetConversation, "assistant", draft.toString());
         generating = false;
         generationConversationId = null;
+        draft = new StringBuilder();
         updateSendButton();
         statusView.setText("Generation stopped");
+    }
+
+    private void cancelGenerationForConversation(String targetConversation) {
+        if (!generating || targetConversation == null
+                || !targetConversation.equals(generationConversationId)) return;
+        if (api != null) api.cancel();
+        generating = false;
+        generationConversationId = null;
+        draft = new StringBuilder();
+        updateSendButton();
     }
 
     private void refreshMessages() {
@@ -242,7 +259,7 @@ public final class MainActivity extends Activity {
         }
         for (ChatMessage item : items) {
             TextView view = addMessageBubble(item.role, item.content, item.createdAt, false);
-            attachMessageActions(view, item.role, item.content);
+            attachMessageActions(view, item.role, item.content, item.id);
         }
         refreshTitle();
         scrollToBottom();
@@ -269,12 +286,12 @@ public final class MainActivity extends Activity {
         return body;
     }
 
-    private void attachMessageActions(TextView anchor, String role, String content) {
+    private void attachMessageActions(TextView anchor, String role, String content, long messageId) {
         anchor.setOnLongClickListener(v -> {
             ArrayList<String> choices = new ArrayList<>();
             choices.add("Copy");
-            if ("assistant".equals(role)) choices.add("Regenerate");
-            else choices.add("Edit and resend");
+            if ("assistant".equals(role) && messageId > 0) choices.add("Regenerate");
+            else if ("user".equals(role) && messageId > 0) choices.add("Edit and resend");
             new AlertDialog.Builder(this).setItems(choices.toArray(new String[0]), (dialog, index) -> {
                 String action = choices.get(index);
                 if ("Copy".equals(action)) {
@@ -282,33 +299,48 @@ public final class MainActivity extends Activity {
                     clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
                     toast("Copied");
                 } else if ("Regenerate".equals(action)) {
-                    regenerate();
-                } else {
-                    editLastUserMessage(content);
+                    regenerate(messageId);
+                } else if ("Edit and resend".equals(action)) {
+                    editUserMessage(content, messageId);
                 }
             }).show();
             return true;
         });
     }
 
-    private void regenerate() {
+    private void regenerate(long assistantMessageId) {
         if (generating) { toast("Stop the current response first."); return; }
-        List<ChatMessage> items = db.messages(conversationId, 2);
-        if (items.size() < 2 || !"assistant".equals(items.get(items.size() - 1).role)) {
-            toast("There is no response to regenerate.");
+        if (assistantMessageId <= 0
+                || !db.removeAssistantMessageAndFollowing(conversationId, assistantMessageId)) {
+            toast("That response is no longer available to regenerate.");
             return;
         }
-        db.removeLastAssistant(conversationId);
+        List<ChatMessage> remaining = db.messages(conversationId, 1);
+        if (remaining.isEmpty() || !"user".equals(remaining.get(0).role)) {
+            toast("There is no user message before that response.");
+            refreshMessages();
+            return;
+        }
         refreshMessages();
         ApiConfig config = activeConfig();
         if (config != null) requestAssistant(config);
     }
 
-    private void editLastUserMessage(String current) {
-        EditText input = editField(current, false);
+    private void editUserMessage(String current, long messageId) {
+        if (generating && !conversationId.equals(generationConversationId)) {
+            toast("Wait for the other conversation's response to finish first.");
+            return;
+        }
+        EditText input = editField(current, true);
         new AlertDialog.Builder(this).setTitle("Edit message").setView(input)
                 .setNegativeButton("Cancel", null).setPositiveButton("Resend", (d, w) -> {
-                    db.updateLastUser(conversationId, input.getText().toString().trim());
+                    String updated = input.getText().toString().trim();
+                    if (updated.isEmpty()) { toast("Message cannot be empty."); return; }
+                    cancelGenerationForConversation(conversationId);
+                    if (!db.editUserMessageAndDeleteFollowing(conversationId, messageId, updated)) {
+                        toast("That message is no longer available to edit.");
+                        return;
+                    }
                     refreshMessages();
                     ApiConfig config = activeConfig();
                     if (config != null) requestAssistant(config);
@@ -338,29 +370,43 @@ public final class MainActivity extends Activity {
                         showGlobalSearch();
                     } else {
                         AppDb.Conversation selected = items.get(which - 2);
-                        if (selected.archived) {
-                            toast("This conversation is archived.");
-                            return;
+                        if (!selected.archived) {
+                            conversationId = selected.id;
+                            refreshMessages();
                         }
-                        conversationId = selected.id;
-                        refreshMessages();
                         showConversationActions(selected);
                     }
                 }).show();
     }
 
     private void showConversationActions(AppDb.Conversation item) {
-        String[] actions = {item.pinned ? "Unpin" : "Pin", "Rename", "Archive", "Delete", "Export as Markdown"};
+        String[] actions = {item.pinned ? "Unpin" : "Pin", "Rename",
+                item.archived ? "Unarchive" : "Archive", "Delete", "Export as Markdown"};
         new AlertDialog.Builder(this).setTitle(item.title).setItems(actions, (d, which) -> {
             switch (which) {
                 case 0: db.togglePin(item.id, !item.pinned); showConversations(); break;
                 case 1: renameConversation(item); break;
-                case 2: db.archive(item.id); conversationId = db.createConversation(); refreshMessages(); break;
+                case 2:
+                    if (item.archived) {
+                        db.unarchive(item.id);
+                        showConversations();
+                    } else {
+                        db.archive(item.id);
+                        if (item.id.equals(conversationId)) {
+                            conversationId = db.createConversation();
+                            refreshMessages();
+                        } else {
+                            showConversations();
+                        }
+                    }
+                    break;
                 case 3:
                     new AlertDialog.Builder(this).setMessage("Delete this conversation and its messages?")
                             .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> {
+                                cancelGenerationForConversation(item.id);
+                                boolean deletingCurrent = item.id.equals(conversationId);
                                 db.deleteConversation(item.id);
-                                conversationId = db.createConversation();
+                                if (deletingCurrent) conversationId = db.createConversation();
                                 refreshMessages();
                             }).show();
                     break;
@@ -513,7 +559,11 @@ public final class MainActivity extends Activity {
                                     else new AlertDialog.Builder(this).setMessage("Remove " + config.name + "?")
                                             .setNegativeButton("Cancel", null).setPositiveButton("Remove", (y, z) -> {
                                                 db.deleteProvider(config.id); secrets.remove("token_" + config.id);
-                                                if (config.id.equals(activeProviderId)) activeProviderId = "";
+                                                if (config.id.equals(activeProviderId)) {
+                                                    activeProviderId = "";
+                                                    getPreferences(MODE_PRIVATE).edit().remove("active_provider").apply();
+                                                    refreshTitle();
+                                                }
                                             }).show();
                                 }).show();
                     }
@@ -632,8 +682,7 @@ public final class MainActivity extends Activity {
     }
 
     private void queueMemoryExtraction(ApiConfig config, String targetConversation) {
-        if (destroyed || !getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true)
-                || !getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true)) return;
+        if (destroyed || !getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true)) return;
         List<ChatMessage> transcript = db.messages(targetConversation, 32);
         if (transcript.size() < 2) return;
         try {
