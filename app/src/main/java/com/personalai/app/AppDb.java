@@ -189,6 +189,22 @@ final class AppDb extends SQLiteOpenHelper {
         }
     }
 
+    long latestMessageId(String conversationId) {
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT COALESCE(MAX(id),0) FROM messages WHERE conversation_id=?",
+                new String[]{conversationId})) {
+            return c.moveToFirst() ? c.getLong(0) : 0L;
+        }
+    }
+
+    boolean setSummaryIfLatest(String conversationId, String summary, long expectedLatestMessageId) {
+        if (latestMessageId(conversationId) != expectedLatestMessageId) return false;
+        ContentValues values = new ContentValues();
+        values.put("summary", summary == null ? "" : summary);
+        return getWritableDatabase().update("conversations", values,
+                "id=?", new String[]{conversationId}) > 0;
+    }
+
     void setSummary(String conversationId, String summary) {
         ContentValues v = new ContentValues(); v.put("summary", summary);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{conversationId});
