@@ -3,7 +3,7 @@ package com.personalai.app;
 import io.noties.prism4j.annotations.PrismBundle;
 
 @PrismBundle(
-        includes = {"clike", "c", "cpp", "css", "git", "go", "java", "javascript",
+        include = {"clike", "c", "cpp", "css", "git", "go", "java", "javascript",
                 "json", "kotlin", "markup", "python", "sql", "yaml"},
         grammarLocatorClassName = ".PersonalGrammarLocator"
 )
