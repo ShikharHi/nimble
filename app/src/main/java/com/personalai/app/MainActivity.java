@@ -26,6 +26,12 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
+import androidx.work.BackoffPolicy;
+import androidx.work.Data;
+import androidx.work.ExistingWorkPolicy;
+import androidx.work.OneTimeWorkRequest;
+import androidx.work.WorkManager;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -33,6 +39,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import java.util.UUID;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -930,77 +937,20 @@ public final class MainActivity extends Activity {
 
     private void queueMemoryExtraction(ApiConfig config, String targetConversation) {
         if (destroyed || !getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true)) return;
-        List<ChatMessage> transcript = db.messages(targetConversation, 32);
-        if (transcript.size() < 2) return;
-        try {
-            background.execute(() -> {
-                try {
-                    StringBuilder conversation = new StringBuilder();
-                    for (ChatMessage item : transcript) {
-                        conversation.append(item.role).append(": ").append(item.content).append('\n');
-                    }
-                    JSONArray request = new JSONArray();
-                    request.put(new JSONObject().put("role", "system").put("content",
-                            "Extract only durable facts the user explicitly stated about themselves. Never infer sensitive " +
-                            "personal attributes, diagnoses, beliefs, or secrets. Do not store temporary requests, guesses, " +
-                            "or assistant claims. Return only valid JSON with keys summary and memories. " +
-                            "summary must be a concise factual summary of this conversation (max 1200 characters). " +
-                            "memories must be an array of at most 8 objects with category and content; each content " +
-                            "must be one concise, independently useful fact (max 300 characters). Use an empty array " +
-                            "when there are no durable facts. Categories: Personal, Preferences, Projects, Goals, Work, Education, Other."));
-                    request.put(new JSONObject().put("role", "user").put("content", conversation.toString()));
-                    String response = new OpenAiClient().complete(config, request);
-                    int jsonStart = response.indexOf('{'), jsonEnd = response.lastIndexOf('}');
-                    if (jsonStart < 0 || jsonEnd <= jsonStart) throw new IllegalArgumentException("Invalid memory response.");
-                    JSONObject extracted = new JSONObject(response.substring(jsonStart, jsonEnd + 1));
-                    String summary = extracted.optString("summary", "").trim();
-                    if (summary.length() > 1200) summary = summary.substring(0, 1200);
-                    db.setSummary(targetConversation, summary);
-                    JSONArray facts = extracted.optJSONArray("memories");
-                    int saved = 0;
-                    if (facts != null) {
-                        for (int i = 0; i < Math.min(facts.length(), 8); i++) {
-                            JSONObject fact = facts.optJSONObject(i);
-                            if (fact == null) continue;
-                            String content = fact.optString("content", "").trim();
-                            if (content.isEmpty()) continue;
-                            if (content.length() > 300) content = content.substring(0, 300).trim();
-                            String category = fact.optString("category", "Other").trim();
-                            if (!category.matches("(?i)Personal|Preferences|Projects|Goals|Work|Education|Other")) category = "Other";
-                            if (db.saveMemory(category, content, targetConversation)) {
-                                saved++;
-                                if (embeddingEngine.isInstalled()
-                                        && getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)) {
-                                    try {
-                                        long memoryId = db.findMemoryId(content, targetConversation);
-                                        if (memoryId > 0) db.setMemoryEmbedding(memoryId, embeddingEngine.embed(content));
-                                    } catch (Exception ignored) {
-                                        // Keep the new fact; semantic indexing can be retried later.
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    final int savedCount = saved;
-                    runOnUiThread(() -> {
-                        if (destroyed) return;
-                        if (targetConversation.equals(conversationId)) {
-                            statusView.setText("Memory updated");
-                            if (savedCount > 0) toast("Memory updated · " + savedCount + " new fact" + (savedCount == 1 ? "" : "s") + " saved.");
-                        }
-                    });
-                } catch (Exception error) {
-                    runOnUiThread(() -> {
-                        if (!destroyed && targetConversation.equals(conversationId)) {
-                            statusView.setText("Memory update failed");
-                            toast("Memory update failed. Your chat is safe; you can continue normally.");
-                        }
-                    });
-                }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            // Activity is shutting down; do not enqueue new background work.
-        }
+        if (config == null || config.id == null || targetConversation == null) return;
+        Data input = new Data.Builder()
+                .putString("conversation_id", targetConversation)
+                .putString("provider_id", config.id)
+                .build();
+        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(MemoryExtractionWorker.class)
+                .setInputData(input)
+                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
+                .build();
+        WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
+                "memory-extraction-" + targetConversation,
+                ExistingWorkPolicy.REPLACE,
+                request);
+        if (targetConversation.equals(conversationId)) statusView.setText("Memory update queued");
     }
 
     private void updateSendButton() {
