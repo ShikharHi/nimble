@@ -44,7 +44,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
     private static final String MODEL_SHA256 =
             "afdb6f1a0e45b715d0bb9b11772f032c399babd23bfc31fed1c170afc848bdb1";
     private static final int MAX_TOKENS = 128;
-    private static final Pattern BASIC_TOKEN = Pattern.compile("[a-z0-9]+|[^\\s\\p{L}\\p{N}]");
+    private static final Pattern BASIC_TOKEN = Pattern.compile("[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]");
 
     private final Context context;
     private final File modelFile;
