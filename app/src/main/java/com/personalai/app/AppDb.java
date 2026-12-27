@@ -399,6 +399,18 @@ final class AppDb extends SQLiteOpenHelper {
         }
     }
 
+    void clearMemoryEmbeddings() {
+        ContentValues values = new ContentValues();
+        values.putNull("embedding");
+        getWritableDatabase().update("memories", values, null, null);
+    }
+
+    void clearConversationEmbeddings() {
+        ContentValues values = new ContentValues();
+        values.putNull("embedding");
+        getWritableDatabase().update("conversations", values, null, null);
+    }
+
     void setMemoryEmbedding(long memoryId, float[] vector) {
         if (vector == null || vector.length == 0) return;
         ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
