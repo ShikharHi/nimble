@@ -52,6 +52,7 @@ public final class MainActivity extends Activity {
     private boolean generating;
     private volatile boolean destroyed;
     private String generationConversationId;
+    private long generationToken;
     private StringBuilder draft = new StringBuilder();
 
     @Override protected void onCreate(Bundle state) {
@@ -176,6 +177,7 @@ public final class MainActivity extends Activity {
         catch (Exception e) { toast("Could not prepare the request: " + e.getMessage()); return; }
 
         final String targetConversation = conversationId;
+        final long requestToken = ++generationToken;
         final StringBuilder responseDraft = new StringBuilder();
         generationConversationId = targetConversation;
         generating = true;
@@ -185,7 +187,7 @@ public final class MainActivity extends Activity {
         TextView live = addMessageBubble("assistant", "", System.currentTimeMillis(), false);
         api.stream(config, messages, new OpenAiClient.Listener() {
             @Override public void onText(String text) {
-                if (destroyed) return;
+                if (destroyed || requestToken != generationToken) return;
                 responseDraft.append(text);
                 if (targetConversation.equals(conversationId)) {
                     live.setText(responseDraft.toString());
@@ -193,7 +195,7 @@ public final class MainActivity extends Activity {
                 }
             }
             @Override public void onComplete() {
-                if (destroyed) return;
+                if (destroyed || requestToken != generationToken) return;
                 if (responseDraft.length() > 0) {
                     long assistantMessageId = db.addMessage(targetConversation, "assistant", responseDraft.toString());
                     if (targetConversation.equals(conversationId)) {
@@ -211,7 +213,7 @@ public final class MainActivity extends Activity {
                 updateSendButton();
             }
             @Override public void onError(String message) {
-                if (destroyed) return;
+                if (destroyed || requestToken != generationToken) return;
                 long assistantMessageId = responseDraft.length() > 0
                         ? db.addMessage(targetConversation, "assistant", responseDraft.toString()) : -1L;
                 if (targetConversation.equals(conversationId)) {
@@ -229,6 +231,7 @@ public final class MainActivity extends Activity {
 
     private void stopGeneration() {
         api.cancel();
+        generationToken++;
         String targetConversation = generationConversationId == null ? conversationId : generationConversationId;
         if (draft.length() > 0 && targetConversation != null) db.addMessage(targetConversation, "assistant", draft.toString());
         generating = false;
@@ -242,6 +245,7 @@ public final class MainActivity extends Activity {
         if (!generating || targetConversation == null
                 || !targetConversation.equals(generationConversationId)) return;
         if (api != null) api.cancel();
+        generationToken++;
         generating = false;
         generationConversationId = null;
         draft = new StringBuilder();
@@ -778,6 +782,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
+        generationToken++;
         if (generating && api != null) api.cancel();
         if (background != null) background.shutdownNow();
         if (db != null) db.close();
