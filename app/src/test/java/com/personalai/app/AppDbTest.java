@@ -239,4 +239,22 @@ public final class AppDbTest {
         assertEquals(1, db.messages(id, 10).size());
         assertTrue(db.conversationSummariesMissingEmbeddings().isEmpty());
     }
+
+    @Test public void staleMemoryEmbeddingCannotOverwriteAnEditedFact() {
+        db.saveMemory("Personal", "Lives in India", "conversation-a");
+        long id = db.findMemoryId("Lives in India", "conversation-a");
+        db.updateMemory(id, "Personal", "Lives in another country");
+
+        assertFalse(db.setMemoryEmbeddingForContent(id, "Lives in India", new float[]{1f, 0f}));
+        assertTrue(db.memories(null).get(0).embedding == null);
+    }
+
+    @Test public void staleSummaryEmbeddingCannotOverwriteANewerSummary() {
+        String id = db.createConversation();
+        db.setSummary(id, "Old summary");
+        db.setSummary(id, "New summary");
+
+        assertFalse(db.setConversationEmbeddingForSummary(id, "Old summary", new float[]{1f, 0f}));
+        assertTrue(db.conversationSummariesMissingEmbeddings().size() == 1);
+    }
 }
