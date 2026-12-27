@@ -15,6 +15,8 @@ import java.io.InputStreamReader;
 import java.net.HttpURLConnection;
 import java.net.URL;
 import java.nio.LongBuffer;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
 import java.text.Normalizer;
@@ -155,12 +157,15 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         try {
             Map<String, ai.onnxruntime.NodeInfo> inputInfo = session.getInputInfo();
             if (!inputInfo.containsKey("input_ids")) throw new IllegalStateException("Embedding model is missing input_ids.");
-            inputs.put("input_ids", OnnxTensor.createTensor(environment, LongBuffer.wrap(ids), new long[]{1, MAX_TOKENS}));
+            LongBuffer idBuffer = directLongBuffer(ids);
+            LongBuffer maskBuffer = directLongBuffer(mask);
+            LongBuffer segmentBuffer = directLongBuffer(segments);
+            inputs.put("input_ids", OnnxTensor.createTensor(environment, idBuffer, new long[]{1, MAX_TOKENS}));
             if (inputInfo.containsKey("attention_mask")) {
-                inputs.put("attention_mask", OnnxTensor.createTensor(environment, LongBuffer.wrap(mask), new long[]{1, MAX_TOKENS}));
+                inputs.put("attention_mask", OnnxTensor.createTensor(environment, maskBuffer, new long[]{1, MAX_TOKENS}));
             }
             if (inputInfo.containsKey("token_type_ids")) {
-                inputs.put("token_type_ids", OnnxTensor.createTensor(environment, LongBuffer.wrap(segments), new long[]{1, MAX_TOKENS}));
+                inputs.put("token_type_ids", OnnxTensor.createTensor(environment, segmentBuffer, new long[]{1, MAX_TOKENS}));
             }
             try (OrtSession.Result result = session.run(inputs)) {
                 if (result.size() == 0) throw new IllegalStateException("Embedding model returned no output.");
@@ -172,6 +177,15 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         } finally {
             for (OnnxTensor tensor : inputs.values()) tensor.close();
         }
+    }
+
+    private static LongBuffer directLongBuffer(long[] values) {
+        ByteBuffer bytes = ByteBuffer.allocateDirect(values.length * Long.BYTES)
+                .order(ByteOrder.nativeOrder());
+        LongBuffer buffer = bytes.asLongBuffer();
+        buffer.put(values);
+        buffer.rewind();
+        return buffer;
     }
 
     private void ensureSession() throws Exception {
@@ -237,7 +251,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
 
     @Override public synchronized void close() {
         closeSession();
-        try { if (environment != null) environment.close(); } catch (Exception ignored) {}
+        // OrtEnvironment.getEnvironment() is process-wide; do not close the shared singleton here.
         environment = null;
         tokenizer = null;
     }
