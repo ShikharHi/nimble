@@ -637,7 +637,7 @@ public final class MainActivity extends Activity {
         List<ChatMessage> transcript = db.messages(targetConversation, 32);
         if (transcript.size() < 2) return;
         try {
-        background.execute(() -> {
+            background.execute(() -> {
             try {
                 StringBuilder conversation = new StringBuilder();
                 for (ChatMessage item : transcript) {
@@ -668,7 +668,7 @@ public final class MainActivity extends Activity {
             } catch (Exception ignored) {
                 // Extraction is best-effort and never blocks chat.
             }
-        });
+            });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
             // Activity is shutting down; do not enqueue new background work.
         }
