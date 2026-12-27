@@ -31,6 +31,10 @@ import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
+import androidx.core.graphics.Insets;
+import androidx.core.view.ViewCompat;
+import androidx.core.view.WindowCompat;
+import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkInfo;
 
 import io.noties.markwon.Markwon;
@@ -85,6 +89,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        WindowCompat.setDecorFitsSystemWindows(getWindow(), false);
         loadTheme();
         applyWindowTheme();
         db = new AppDb(this);
@@ -117,6 +122,17 @@ public final class MainActivity extends Activity {
         configureMarkdown();
     }
 
+    private void applyRootInsets(View view) {
+        ViewCompat.setOnApplyWindowInsetsListener(view, (target, windowInsets) -> {
+            Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
+            Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
+            target.setPadding(dp(16) + bars.left, dp(10) + bars.top,
+                    dp(16) + bars.right, dp(10) + Math.max(bars.bottom, ime.bottom));
+            return windowInsets;
+        });
+        ViewCompat.requestApplyInsets(view);
+    }
+
     private void applyWindowTheme() {
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
@@ -140,6 +156,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(BG);
         root.setPadding(dp(14), dp(8), dp(14), dp(8));
         setContentView(root);
+        applyRootInsets(root);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
@@ -631,6 +648,7 @@ public final class MainActivity extends Activity {
         root.setBackgroundColor(BG);
         root.setPadding(dp(16), dp(10), dp(16), dp(10));
         setContentView(root);
+        applyRootInsets(root);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
