@@ -1,19 +1,31 @@
 # Architecture and privacy
 
-## Request flow
+## Chat request flow
 
-`MainActivity` loads the active provider profile, retrieves up to 80 recent messages, searches memories for keyword overlap (plus pinned facts), and loads the saved conversation summary. `ContextBuilder` assembles the configured system prompt, relevant memories, summary, and recent messages within a character-based context budget. `OpenAiClient` sends a chat-completions request on a worker executor and dispatches SSE chunks to the UI thread. With streaming disabled, it requests a standard JSON response instead. The user can cancel a streaming generation.
+`MainActivity` loads the active provider profile and recent conversation turns. When memory recall is enabled, it retrieves pinned and keyword-relevant facts. If local semantic retrieval is enabled and the MiniLM model is installed, the query is embedded off the UI thread and memory ranking combines lexical overlap with cosine similarity. `ContextBuilder` uses `TokenEstimator` to budget the configured system prompt, retrieved memories, episodic summary, recent turns, and output reserve against the selected model's configured context window.
 
-After a completed response, a separate best-effort worker requests a compact summary and durable memory candidates from the configured model. It writes the summary and de-duplicated memory facts to SQLite. Extraction errors do not block chat and are not logged with conversation content.
+`OpenAiClient` sends the OpenAI-compatible chat-completions request and dispatches SSE chunks to the UI. The user can cancel generation. Assistant output is rendered with Markwon, including tables and Prism4j code highlighting.
 
-## Persistence
+## Persistent memory
 
-Conversation content, summaries, and memory records are stored in `personal_ai.db` on-device. Provider configuration (excluding tokens) is stored in SQLite. Tokens are encrypted with AES/GCM; the AES key is generated and retained in Android Keystore. Android backup is disabled so private app data is not silently included in device backup.
+The memory system has three practical layers:
+
+- Working context: recent messages in the active conversation, selected within the estimated context budget.
+- Long-term personal facts: concise user-stated facts with category, pin state, and source conversation ID.
+- Episodic context: a compact summary stored on each conversation.
+
+After a completed assistant response, `MainActivity` enqueues a unique `MemoryExtractionWorker` through WorkManager. The worker reads the transcript and provider profile, requests a JSON summary and candidate facts from the configured LLM, validates the response, suppresses duplicates, and saves results to SQLite. WorkManager applies exponential retry on transient failures. The worker checks that the conversation's latest message has not changed before writing the summary, preventing a slow extraction from overwriting newer context.
+
+The optional semantic engine uses a quantized all-MiniLM-L6-v2 ONNX model. The user explicitly enables this feature; the app then downloads the model and tokenizer, verifies the model SHA-256, and stores them in app-private no-backup storage. WordPiece tokenization and ONNX inference run locally. Memory vectors are stored as SQLite BLOBs. If the model is not installed or inference fails, keyword retrieval remains available. No memory text is sent to an embedding API.
+
+## Persistence and secrets
+
+Conversation content, summaries, memories, and memory vectors are stored in `personal_ai.db` on-device. Provider configuration (excluding tokens) is stored in SQLite. Tokens are encrypted with AES/GCM; the AES key is generated and retained in Android Keystore. Android backup is disabled.
 
 ## Provider protocol
 
-The endpoint is `{base_url}/chat/completions`; a base URL already ending in `/chat/completions` is accepted as-is. Requests include `model`, `messages`, `temperature`, `max_tokens`, and `stream`. `Authorization: Bearer` is added when a token exists; user-defined headers are applied afterward. Streaming consumes `data:` events and extracts `choices[0].delta.content`, ending on the stream close or `[DONE]`. Error bodies and HTTP status are surfaced to the user.
+The endpoint is `{base_url}/chat/completions`; a base URL already ending in `/chat/completions` is accepted as-is. Requests include `model`, `messages`, `temperature`, `max_tokens`, and `stream`. `Authorization: Bearer` is added from the encrypted token. Streaming consumes `data:` events and extracts `choices[0].delta.content`, ending on stream close or `[DONE]`. Error bodies and HTTP status are surfaced to the user.
 
-## Privacy
+## Privacy and limitations
 
-There is no app telemetry or required backend. Provider requests transmit the selected conversation context, relevant memories, and system instructions to the configured provider. The provider's retention and processing policy applies. Local database encryption and biometric app lock are not provided.
+There is no app telemetry or required cloud backend. Provider requests transmit selected conversation context, retrieved memories, and system instructions to the configured provider; that provider's retention and processing policy applies. The local embedding model stays on the device. The SQLite database itself is not encrypted and there is no biometric app lock yet.
