@@ -831,8 +831,8 @@ public final class MainActivity extends Activity {
                                 .setMessage("This removes the downloaded model files and semantic vectors. Your saved memories and keyword recall remain intact.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Remove", (dialog, which) -> {
-                                    embeddingEngine.uninstall();
                                     getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
+                                    embeddingEngine.uninstall();
                                     db.clearMemoryEmbeddings();
                                     db.clearConversationEmbeddings();
                                     renderMemoryList();
@@ -1005,17 +1005,29 @@ public final class MainActivity extends Activity {
                 int indexed = 0;
                 for (AppDb.Memory memory : db.memories(null)) {
                     if (memory.embedding != null) continue;
+                    if (!getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)
+                            || !embeddingEngine.isInstalled()) break;
                     try {
-                        db.setMemoryEmbeddingForContent(memory.id, memory.content, embeddingEngine.embed(memory.content));
-                        indexed++;
+                        float[] vector = embeddingEngine.embed(memory.content);
+                        if (getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)
+                                && embeddingEngine.isInstalled()) {
+                            db.setMemoryEmbeddingForContent(memory.id, memory.content, vector);
+                            indexed++;
+                        }
                     } catch (Exception ignored) {
                         // Keep the memory available to keyword retrieval if local inference fails.
                     }
                 }
                 for (String[] episode : db.conversationSummariesMissingEmbeddings()) {
+                    if (!getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)
+                            || !embeddingEngine.isInstalled()) break;
                     try {
-                        db.setConversationEmbeddingForSummary(episode[0], episode[1], embeddingEngine.embed(episode[1]));
-                        indexed++;
+                        float[] vector = embeddingEngine.embed(episode[1]);
+                        if (getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)
+                                && embeddingEngine.isInstalled()) {
+                            db.setConversationEmbeddingForSummary(episode[0], episode[1], vector);
+                            indexed++;
+                        }
                     } catch (Exception ignored) {
                         // Keep episodic summaries available to keyword retrieval.
                     }
@@ -1036,8 +1048,13 @@ public final class MainActivity extends Activity {
                 || !getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)) return;
         try {
             background.execute(() -> {
-                try { db.setMemoryEmbeddingForContent(memoryId, content, embeddingEngine.embed(content)); }
-                catch (Exception ignored) { /* Keyword search is the safe fallback. */ }
+                try {
+                    float[] vector = embeddingEngine.embed(content);
+                    if (getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)
+                            && embeddingEngine.isInstalled()) {
+                        db.setMemoryEmbeddingForContent(memoryId, content, vector);
+                    }
+                } catch (Exception ignored) { /* Keyword search is the safe fallback. */ }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {}
     }
