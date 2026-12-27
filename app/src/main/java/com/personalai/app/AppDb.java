@@ -1,0 +1,220 @@
+package com.personalai.app;
+
+import android.content.ContentValues;
+import android.content.Context;
+import android.database.Cursor;
+import android.database.sqlite.SQLiteDatabase;
+import android.database.sqlite.SQLiteOpenHelper;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+
+final class AppDb extends SQLiteOpenHelper {
+    static final class Conversation {
+        String id, title, summary;
+        boolean pinned, archived;
+        long updatedAt;
+    }
+    static final class Memory {
+        long id;
+        String category, content, sourceId;
+        boolean pinned;
+    }
+
+    AppDb(Context context) { super(context, "personal_ai.db", null, 1); }
+
+    @Override public void onConfigure(SQLiteDatabase db) { db.setForeignKeyConstraintsEnabled(true); }
+
+    @Override public void onCreate(SQLiteDatabase db) {
+        db.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX messages_conversation_idx ON messages(conversation_id, id)");
+        db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
+        db.execSQL("CREATE INDEX memories_category_idx ON memories(category)");
+        db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY, config_json TEXT NOT NULL)");
+        db.execSQL("PRAGMA foreign_keys=ON");
+    }
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+
+    String createConversation() {
+        String id = UUID.randomUUID().toString();
+        ContentValues values = new ContentValues();
+        values.put("id", id); values.put("title", "New conversation"); values.put("updated_at", System.currentTimeMillis());
+        getWritableDatabase().insertOrThrow("conversations", null, values);
+        return id;
+    }
+
+    List<Conversation> conversations(boolean includeArchived) {
+        ArrayList<Conversation> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().query("conversations", null, includeArchived ? null : "archived=0",
+                null, null, null, "pinned DESC, updated_at DESC")) {
+            while (c.moveToNext()) {
+                Conversation item = new Conversation();
+                item.id = c.getString(c.getColumnIndexOrThrow("id"));
+                item.title = c.getString(c.getColumnIndexOrThrow("title"));
+                item.summary = c.getString(c.getColumnIndexOrThrow("summary"));
+                item.pinned = c.getInt(c.getColumnIndexOrThrow("pinned")) != 0;
+                item.archived = c.getInt(c.getColumnIndexOrThrow("archived")) != 0;
+                item.updatedAt = c.getLong(c.getColumnIndexOrThrow("updated_at"));
+                result.add(item);
+            }
+        }
+        return result;
+    }
+
+    void addMessage(String conversationId, String role, String content) {
+        SQLiteDatabase db = getWritableDatabase();
+        ContentValues values = new ContentValues();
+        values.put("conversation_id", conversationId); values.put("role", role);
+        values.put("content", content); values.put("created_at", System.currentTimeMillis());
+        db.insertOrThrow("messages", null, values);
+        db.execSQL("UPDATE conversations SET updated_at=? WHERE id=?", new Object[]{System.currentTimeMillis(), conversationId});
+        if ("user".equals(role)) {
+            try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM messages WHERE conversation_id=? AND role='user'", new String[]{conversationId})) {
+                if (c.moveToFirst() && c.getInt(0) == 1) {
+                    ContentValues title = new ContentValues();
+                    title.put("title", content.length() > 48 ? content.substring(0, 48) : content);
+                    db.update("conversations", title, "id=?", new String[]{conversationId});
+                }
+            }
+        }
+    }
+
+    List<ChatMessage> messages(String conversationId, int limit) {
+        ArrayList<ChatMessage> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT id,role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
+                new String[]{conversationId, Integer.toString(limit)})) {
+            while (c.moveToNext()) {
+                ChatMessage item = new ChatMessage(c.getString(1), c.getString(2));
+                item.id = c.getLong(0); item.createdAt = c.getLong(3); result.add(0, item);
+            }
+        }
+        return result;
+    }
+
+    void replaceLastMessage(String conversationId, String role, String content) {
+        SQLiteDatabase db = getWritableDatabase();
+        db.delete("messages", "id=(SELECT id FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1)",
+                new String[]{conversationId});
+        addMessage(conversationId, role, content);
+    }
+    void removeLastAssistant(String conversationId) {
+        getWritableDatabase().delete("messages",
+                "id=(SELECT id FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1)",
+                new String[]{conversationId});
+    }
+    void updateLastUser(String conversationId, String content) {
+        getWritableDatabase().execSQL(
+                "UPDATE messages SET content=?,created_at=? WHERE id=(SELECT id FROM messages WHERE conversation_id=? AND role='user' ORDER BY id DESC LIMIT 1)",
+                new Object[]{content, System.currentTimeMillis(), conversationId});
+    }
+
+    void setSummary(String conversationId, String summary) {
+        ContentValues v = new ContentValues(); v.put("summary", summary);
+        getWritableDatabase().update("conversations", v, "id=?", new String[]{conversationId});
+    }
+
+    String summary(String conversationId) {
+        try (Cursor c = getReadableDatabase().query("conversations", new String[]{"summary"}, "id=?",
+                new String[]{conversationId}, null, null, null)) { return c.moveToFirst() ? c.getString(0) : ""; }
+    }
+
+    void rename(String id, String title) {
+        ContentValues v = new ContentValues(); v.put("title", title);
+        getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
+    }
+    void togglePin(String id, boolean pin) {
+        ContentValues v = new ContentValues(); v.put("pinned", pin ? 1 : 0);
+        getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
+    }
+    void archive(String id) {
+        ContentValues v = new ContentValues(); v.put("archived", 1);
+        getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
+    }
+    void deleteConversation(String id) {
+        getWritableDatabase().delete("messages", "conversation_id=?", new String[]{id});
+        getWritableDatabase().delete("conversations", "id=?", new String[]{id});
+    }
+    List<Memory> memories(String query) {
+        ArrayList<Memory> result = new ArrayList<>();
+        String selection = query == null || query.trim().isEmpty() ? null : "content LIKE ?";
+        String[] args = selection == null ? null : new String[]{"%" + query.trim() + "%"};
+        try (Cursor c = getReadableDatabase().query("memories", null, selection, args, null, null, "pinned DESC, updated_at DESC")) {
+            while (c.moveToNext()) {
+                Memory m = new Memory(); m.id = c.getLong(c.getColumnIndexOrThrow("id"));
+                m.category = c.getString(c.getColumnIndexOrThrow("category"));
+                m.content = c.getString(c.getColumnIndexOrThrow("content"));
+                m.sourceId = c.getString(c.getColumnIndexOrThrow("source_id"));
+                m.pinned = c.getInt(c.getColumnIndexOrThrow("pinned")) != 0;
+                result.add(m);
+            }
+        }
+        return result;
+    }
+    void saveMemory(String category, String content, String sourceId) {
+        ArrayList<String> facts = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,content FROM memories", null)) {
+            while (c.moveToNext()) facts.add(c.getString(1));
+        }
+        if (MemoryDeduplicator.isDuplicate(facts, content)) return;
+        ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content.trim());
+        v.put("source_id", sourceId == null ? "" : sourceId); v.put("updated_at", System.currentTimeMillis());
+        getWritableDatabase().insertOrThrow("memories", null, v);
+    }
+    void updateMemory(long id, String category, String content) {
+        ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content);
+        v.put("updated_at", System.currentTimeMillis());
+        getWritableDatabase().update("memories", v, "id=?", new String[]{Long.toString(id)});
+    }
+    void toggleMemoryPin(long id, boolean pin) {
+        ContentValues v = new ContentValues(); v.put("pinned", pin ? 1 : 0);
+        getWritableDatabase().update("memories", v, "id=?", new String[]{Long.toString(id)});
+    }
+    void deleteMemory(long id) { getWritableDatabase().delete("memories", "id=?", new String[]{Long.toString(id)}); }
+    void clearMemories() { getWritableDatabase().delete("memories", null, null); }
+    String relevantMemories(String prompt) {
+        List<Memory> all = memories(null);
+        String lower = prompt.toLowerCase();
+        StringBuilder result = new StringBuilder();
+        for (Memory m : all) {
+            String[] words = m.content.toLowerCase().split("[^\\p{L}\\p{N}]+");
+            int overlap = 0;
+            for (String word : words) if (word.length() > 3 && lower.contains(word)) overlap++;
+            if (m.pinned || overlap > 0) {
+                if (result.length() > 0) result.append("\n");
+                result.append("- [").append(m.category).append("] ").append(m.content);
+            }
+            if (result.length() > 2500) break;
+        }
+        return result.toString();
+    }
+    List<String> searchMessages(String query) {
+        ArrayList<String> rows = new ArrayList<>();
+        if (query == null || query.trim().isEmpty()) return rows;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT c.title,m.content FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.content LIKE ? ORDER BY m.id DESC LIMIT 40",
+                new String[]{"%" + query.trim() + "%"})) {
+            while (c.moveToNext()) rows.add(c.getString(0) + "\n" + c.getString(1));
+        }
+        return rows;
+    }
+    List<ApiConfig> providers() {
+        ArrayList<ApiConfig> result = new ArrayList<>();
+        try (Cursor c = getReadableDatabase().query("providers", new String[]{"config_json"}, null, null, null, null, "rowid")) {
+            while (c.moveToNext()) {
+                try {
+                    ApiConfig config = ApiConfig.fromJson(new org.json.JSONObject(c.getString(0)));
+                    result.add(config);
+                } catch (Exception ignored) {}
+            }
+        }
+        return result;
+    }
+    void saveProvider(ApiConfig config) throws Exception {
+        ContentValues v = new ContentValues(); v.put("id", config.id); v.put("config_json", config.toJson(false).toString());
+        getWritableDatabase().insertWithOnConflict("providers", null, v, SQLiteDatabase.CONFLICT_REPLACE);
+    }
+    void deleteProvider(String id) { getWritableDatabase().delete("providers", "id=?", new String[]{id}); }
+}

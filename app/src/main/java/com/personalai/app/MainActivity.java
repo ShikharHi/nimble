@@ -1,0 +1,712 @@
+package com.personalai.app;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Context;
+import android.content.Intent;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.os.Bundle;
+import android.text.InputType;
+import android.view.Gravity;
+import android.view.View;
+import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import android.widget.Toast;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+public final class MainActivity extends Activity {
+    private static final int BG = Color.rgb(18, 20, 23);
+    private static final int SURFACE = Color.rgb(29, 32, 37);
+    private static final int TEXT = Color.rgb(238, 240, 244);
+    private static final int MUTED = Color.rgb(157, 164, 175);
+    private static final int ACCENT = Color.rgb(150, 203, 184);
+    private AppDb db;
+    private SecretStore secrets;
+    private OpenAiClient api;
+    private final ExecutorService background = Executors.newSingleThreadExecutor();
+    private LinearLayout root, messageColumn;
+    private ScrollView messageScroll;
+    private EditText composer;
+    private Button sendButton;
+    private TextView titleView, statusView;
+    private String conversationId;
+    private String activeProviderId;
+    private boolean generating;
+    private StringBuilder draft = new StringBuilder();
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        getWindow().setStatusBarColor(BG);
+        getWindow().setNavigationBarColor(BG);
+        getWindow().getDecorView().setSystemUiVisibility(0);
+        db = new AppDb(this);
+        secrets = new SecretStore(this);
+        api = new OpenAiClient();
+        activeProviderId = getPreferences(MODE_PRIVATE).getString("active_provider", "");
+        List<AppDb.Conversation> chats = db.conversations(false);
+        conversationId = chats.isEmpty() ? db.createConversation() : chats.get(0).id;
+        buildChat();
+        refreshMessages();
+    }
+
+    private void buildChat() {
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(14), dp(8), dp(14), dp(8));
+        setContentView(root);
+
+        LinearLayout top = new LinearLayout(this);
+        top.setGravity(Gravity.CENTER_VERTICAL);
+        top.setOrientation(LinearLayout.HORIZONTAL);
+        titleView = text("Personal AI", 19, TEXT, true);
+        top.addView(titleView, new LinearLayout.LayoutParams(0, dp(48), 1));
+        top.addView(topButton("Chats", v -> showConversations()), wrap());
+        top.addView(topButton("Memory", v -> showMemories()), wrap());
+        top.addView(topButton("Settings", v -> showProviders()), wrap());
+        root.addView(top);
+
+        statusView = text("", 12, MUTED, false);
+        root.addView(statusView, new LinearLayout.LayoutParams(-1, dp(20)));
+
+        messageScroll = new ScrollView(this);
+        messageScroll.setFillViewport(true);
+        messageScroll.setVerticalScrollBarEnabled(false);
+        messageColumn = new LinearLayout(this);
+        messageColumn.setOrientation(LinearLayout.VERTICAL);
+        messageColumn.setPadding(0, dp(8), 0, dp(12));
+        messageScroll.addView(messageColumn);
+        root.addView(messageScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        LinearLayout entry = new LinearLayout(this);
+        entry.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
+        entry.setOrientation(LinearLayout.HORIZONTAL);
+        entry.setPadding(dp(10), dp(6), dp(6), dp(6));
+        entry.setBackground(round(SURFACE, 24));
+        composer = new EditText(this);
+        composer.setTextColor(TEXT);
+        composer.setHintTextColor(MUTED);
+        composer.setHint("Message your AI");
+        composer.setTextSize(16);
+        composer.setGravity(Gravity.TOP | Gravity.START);
+        composer.setMinLines(1);
+        composer.setMaxLines(5);
+        composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        composer.setBackgroundColor(Color.TRANSPARENT);
+        entry.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        sendButton = new Button(this);
+        sendButton.setText("Send");
+        sendButton.setTextColor(BG);
+        sendButton.setAllCaps(false);
+        sendButton.setBackground(round(ACCENT, 20));
+        sendButton.setOnClickListener(v -> {
+            if (generating) stopGeneration(); else sendMessage();
+        });
+        entry.addView(sendButton, new LinearLayout.LayoutParams(-2, dp(44)));
+        LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(-1, -2);
+        entryParams.bottomMargin = dp(4);
+        root.addView(entry, entryParams);
+
+        TextView privacy = text("Your chats stay on this device unless sent to your chosen provider.", 11, MUTED, false);
+        privacy.setGravity(Gravity.CENTER);
+        root.addView(privacy, new LinearLayout.LayoutParams(-1, dp(22)));
+        refreshTitle();
+    }
+
+    private void sendMessage() {
+        String text = composer.getText().toString().trim();
+        if (text.isEmpty()) return;
+        ApiConfig config = activeConfig();
+        if (config == null || config.baseUrl.trim().isEmpty() || config.model.trim().isEmpty()) {
+            toast("Add an API provider in Settings first.");
+            showProviders();
+            return;
+        }
+        if (conversationId == null) conversationId = db.createConversation();
+        db.addMessage(conversationId, "user", text);
+        composer.setText("");
+        hideKeyboard();
+        refreshMessages();
+        requestAssistant(config);
+    }
+
+    private void requestAssistant(ApiConfig config) {
+        if (generating) return;
+        if (config.token == null || config.token.trim().isEmpty()) {
+            toast("Add an API token in provider settings.");
+            showProviders();
+            return;
+        }
+        List<ChatMessage> history = db.messages(conversationId, 80);
+        if (history.isEmpty() || !"user".equals(history.get(history.size() - 1).role)) {
+            toast("There is no user message to send.");
+            return;
+        }
+        String lastUserText = history.get(history.size() - 1).content;
+        boolean memoryEnabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
+        String relevant = memoryEnabled ? db.relevantMemories(lastUserText) : "";
+        String summary = memoryEnabled ? db.summary(conversationId) : "";
+        JSONArray messages;
+        try { messages = ContextBuilder.build(config, relevant, summary, history); }
+        catch (Exception e) { toast("Could not prepare the request: " + e.getMessage()); return; }
+
+        generating = true;
+        draft = new StringBuilder();
+        updateSendButton();
+        statusView.setText("Thinking · " + config.model);
+        TextView live = addMessageBubble("assistant", "", System.currentTimeMillis(), false);
+        api.stream(config, messages, new OpenAiClient.Listener() {
+            @Override public void onText(String text) {
+                draft.append(text);
+                live.setText(draft.toString());
+                scrollToBottom();
+            }
+            @Override public void onComplete() {
+                if (draft.length() > 0) {
+                    db.addMessage(conversationId, "assistant", draft.toString());
+                    attachMessageActions(live, "assistant", draft.toString());
+                    statusView.setText("");
+                    refreshTitle();
+                    queueMemoryExtraction(config);
+                } else {
+                    live.setText("The provider returned an empty response.");
+                    statusView.setText("No response received");
+                }
+                generating = false;
+                updateSendButton();
+            }
+            @Override public void onError(String message) {
+                if (draft.length() > 0) db.addMessage(conversationId, "assistant", draft.toString());
+                live.setText((draft.length() == 0 ? "" : draft + "\n\n") + "Request failed: " + message);
+                statusView.setText("Request failed · tap the message for options");
+                attachMessageActions(live, "assistant", draft.toString());
+                generating = false;
+                updateSendButton();
+            }
+        });
+        scrollToBottom();
+    }
+
+    private void stopGeneration() {
+        api.cancel();
+        if (draft.length() > 0) db.addMessage(conversationId, "assistant", draft.toString());
+        generating = false;
+        updateSendButton();
+        statusView.setText("Generation stopped");
+    }
+
+    private void refreshMessages() {
+        if (messageColumn == null || conversationId == null) return;
+        messageColumn.removeAllViews();
+        List<ChatMessage> items = db.messages(conversationId, 160);
+        if (items.isEmpty()) {
+            TextView empty = text("A private space for your thoughts.\n\nConnect a model in Settings, then ask anything.", 17, MUTED, false);
+            empty.setGravity(Gravity.CENTER);
+            messageColumn.addView(empty, new LinearLayout.LayoutParams(-1, -1));
+        }
+        for (ChatMessage item : items) {
+            TextView view = addMessageBubble(item.role, item.content, item.createdAt, false);
+            attachMessageActions(view, item.role, item.content);
+        }
+        refreshTitle();
+        scrollToBottom();
+    }
+
+    private TextView addMessageBubble(String role, String content, long timestamp, boolean ignored) {
+        LinearLayout wrap = new LinearLayout(this);
+        wrap.setOrientation(LinearLayout.VERTICAL);
+        wrap.setPadding(0, dp(6), 0, dp(6));
+        TextView label = text("assistant".equals(role) ? "PERSONAL AI" : "YOU", 10, "assistant".equals(role) ? ACCENT : MUTED, true);
+        label.setLetterSpacing(0.08f);
+        wrap.addView(label);
+        TextView body = text(content, 16, TEXT, false);
+        body.setTextIsSelectable(true);
+        body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        body.setBackground(round("assistant".equals(role) ? SURFACE : Color.rgb(40, 49, 48), 16));
+        body.setPadding(dp(13), dp(12), dp(13), dp(12));
+        body.setText(content.isEmpty() ? " " : content);
+        wrap.addView(body, new LinearLayout.LayoutParams(-1, -2));
+        TextView time = text(android.text.format.DateFormat.format("h:mm a", timestamp).toString(), 10, MUTED, false);
+        time.setGravity("assistant".equals(role) ? Gravity.END : Gravity.START);
+        wrap.addView(time);
+        messageColumn.addView(wrap, new LinearLayout.LayoutParams(-1, -2));
+        return body;
+    }
+
+    private void attachMessageActions(TextView anchor, String role, String content) {
+        anchor.setOnLongClickListener(v -> {
+            ArrayList<String> choices = new ArrayList<>();
+            choices.add("Copy");
+            if ("assistant".equals(role)) choices.add("Regenerate");
+            else choices.add("Edit and resend");
+            new AlertDialog.Builder(this).setItems(choices.toArray(new String[0]), (dialog, index) -> {
+                String action = choices.get(index);
+                if ("Copy".equals(action)) {
+                    ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                    clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
+                    toast("Copied");
+                } else if ("Regenerate".equals(action)) {
+                    regenerate();
+                } else {
+                    editLastUserMessage(content);
+                }
+            }).show();
+            return true;
+        });
+    }
+
+    private void regenerate() {
+        if (generating) { toast("Stop the current response first."); return; }
+        List<ChatMessage> items = db.messages(conversationId, 2);
+        if (items.size() < 2 || !"assistant".equals(items.get(items.size() - 1).role)) {
+            toast("There is no response to regenerate.");
+            return;
+        }
+        db.removeLastAssistant(conversationId);
+        refreshMessages();
+        ApiConfig config = activeConfig();
+        if (config != null) requestAssistant(config);
+    }
+
+    private void editLastUserMessage(String current) {
+        EditText input = editField(current, false);
+        new AlertDialog.Builder(this).setTitle("Edit message").setView(input)
+                .setNegativeButton("Cancel", null).setPositiveButton("Resend", (d, w) -> {
+                    db.updateLastUser(conversationId, input.getText().toString().trim());
+                    refreshMessages();
+                    ApiConfig config = activeConfig();
+                    if (config != null) requestAssistant(config);
+                }).show();
+    }
+
+    private void refreshTitle() {
+        if (titleView == null) return;
+        for (AppDb.Conversation c : db.conversations(true)) {
+            if (c.id.equals(conversationId)) { titleView.setText(c.title); return; }
+        }
+        titleView.setText("Personal AI");
+    }
+
+    private void showConversations() {
+        List<AppDb.Conversation> items = db.conversations(true);
+        ArrayList<String> labels = new ArrayList<>();
+        labels.add("+ New conversation");
+        labels.add("Search all messages");
+        for (AppDb.Conversation item : items) labels.add((item.pinned ? "★ " : "") + (item.archived ? "Archived · " : "") + item.title);
+        new AlertDialog.Builder(this).setTitle("Conversations")
+                .setItems(labels.toArray(new String[0]), (dialog, which) -> {
+                    if (which == 0) {
+                        conversationId = db.createConversation();
+                        refreshMessages();
+                    } else if (which == 1) {
+                        showGlobalSearch();
+                    } else {
+                        AppDb.Conversation selected = items.get(which - 2);
+                        if (selected.archived) {
+                            toast("This conversation is archived.");
+                            return;
+                        }
+                        conversationId = selected.id;
+                        refreshMessages();
+                        showConversationActions(selected);
+                    }
+                }).show();
+    }
+
+    private void showConversationActions(AppDb.Conversation item) {
+        String[] actions = {item.pinned ? "Unpin" : "Pin", "Rename", "Archive", "Delete", "Export as Markdown"};
+        new AlertDialog.Builder(this).setTitle(item.title).setItems(actions, (d, which) -> {
+            switch (which) {
+                case 0: db.togglePin(item.id, !item.pinned); showConversations(); break;
+                case 1: renameConversation(item); break;
+                case 2: db.archive(item.id); conversationId = db.createConversation(); refreshMessages(); break;
+                case 3:
+                    new AlertDialog.Builder(this).setMessage("Delete this conversation and its messages?")
+                            .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> {
+                                db.deleteConversation(item.id);
+                                conversationId = db.createConversation();
+                                refreshMessages();
+                            }).show();
+                    break;
+                case 4: exportConversation(item); break;
+            }
+        }).show();
+    }
+
+    private void renameConversation(AppDb.Conversation item) {
+        EditText field = editField(item.title, false);
+        new AlertDialog.Builder(this).setTitle("Rename conversation").setView(field)
+                .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
+                    String title = field.getText().toString().trim();
+                    if (!title.isEmpty()) db.rename(item.id, title);
+                    refreshTitle();
+                }).show();
+    }
+
+    private void showGlobalSearch() {
+        EditText query = editField("", false);
+        query.setHint("Search messages and conversations");
+        new AlertDialog.Builder(this).setTitle("Search").setView(query)
+                .setNegativeButton("Cancel", null).setPositiveButton("Search", (d, w) -> {
+                    List<String> results = db.searchMessages(query.getText().toString());
+                    if (results.isEmpty()) toast("No matching messages.");
+                    else new AlertDialog.Builder(this).setTitle("Search results")
+                            .setItems(results.toArray(new String[0]), (x, i) -> toast(results.get(i)))
+                            .setPositiveButton("Done", null).show();
+                }).show();
+    }
+
+    private void exportConversation(AppDb.Conversation item) {
+        StringBuilder markdown = new StringBuilder("# ").append(item.title).append("\n\n");
+        for (ChatMessage m : db.messages(item.id, 5000)) {
+            markdown.append("## ").append("assistant".equals(m.role) ? "Personal AI" : "You").append("\n\n")
+                    .append(m.content).append("\n\n");
+        }
+        Intent share = new Intent(Intent.ACTION_SEND);
+        share.setType("text/markdown");
+        share.putExtra(Intent.EXTRA_SUBJECT, item.title);
+        share.putExtra(Intent.EXTRA_TEXT, markdown.toString());
+        startActivity(Intent.createChooser(share, "Export conversation"));
+    }
+
+    private void showMemories() {
+        List<AppDb.Memory> items = db.memories(null);
+        String[] labels = new String[items.size() + 4];
+        labels[0] = "+ Add memory";
+        labels[1] = "Search memories";
+        labels[2] = "Memory recall: " +
+                (getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true) ? "On" : "Off");
+        labels[3] = "Automatic extraction: " +
+                (getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true) ? "On" : "Off");
+        for (int i = 0; i < items.size(); i++) {
+            AppDb.Memory m = items.get(i);
+            labels[i + 4] = (m.pinned ? "★ " : "") + "[" + m.category + "] " + m.content;
+        }
+        AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Saved memories")
+                .setItems(labels, (d, index) -> {
+                    if (index == 0) editMemory(null);
+                    else if (index == 1) searchMemories();
+                    else if (index == 2) {
+                        boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", !enabled).apply();
+                        toast("Memory recall " + (!enabled ? "enabled" : "disabled"));
+                    } else if (index == 3) {
+                        boolean enabled = getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true);
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", !enabled).apply();
+                        toast("Automatic extraction " + (!enabled ? "enabled" : "disabled"));
+                    } else editMemory(items.get(index - 4));
+                })
+                .setPositiveButton(items.isEmpty() ? "Done" : "Clear memories", items.isEmpty() ? null : (d, w) ->
+                        new AlertDialog.Builder(this).setMessage("Delete all saved memories?")
+                                .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> {
+                                    db.clearMemories();
+                                    toast("Memories cleared.");
+                                }).show())
+                .create();
+        dialog.show();
+        if (items.isEmpty()) dialog.getButton(AlertDialog.BUTTON_POSITIVE).setText("Done");
+    }
+
+    private void searchMemories() {
+        EditText query = editField("", false);
+        query.setHint("Search saved memories");
+        new AlertDialog.Builder(this).setTitle("Search memory").setView(query)
+                .setNegativeButton("Cancel", null).setPositiveButton("Search", (d, w) -> {
+                    List<AppDb.Memory> matches = db.memories(query.getText().toString());
+                    ArrayList<String> labels = new ArrayList<>();
+                    for (AppDb.Memory m : matches) labels.add("[" + m.category + "] " + m.content);
+                    new AlertDialog.Builder(this).setTitle("Matches")
+                            .setItems(labels.toArray(new String[0]), (x, i) -> editMemory(matches.get(i)))
+                            .setPositiveButton("Done", null).show();
+                }).show();
+    }
+
+    private void editMemory(AppDb.Memory memory) {
+        LinearLayout form = column();
+        EditText category = editField(memory == null ? "Personal" : memory.category, false);
+        category.setHint("Category");
+        EditText content = editField(memory == null ? "" : memory.content, true);
+        content.setHint("A concise fact to remember");
+        form.addView(category); form.addView(content);
+        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(memory == null ? "Add memory" : "Edit memory")
+                .setView(form).setNegativeButton("Cancel", null)
+                .setPositiveButton("Save", (d, w) -> {
+                    String fact = content.getText().toString().trim();
+                    if (fact.isEmpty()) { toast("Memory cannot be empty."); return; }
+                    String group = category.getText().toString().trim();
+                    if (group.isEmpty()) group = "Other";
+                    if (memory == null) db.saveMemory(group, fact, "");
+                    else db.updateMemory(memory.id, group, fact);
+                    toast("Memory saved.");
+                });
+        if (memory != null) builder.setNeutralButton(memory.pinned ? "Unpin" : "Pin", (d, w) ->
+                db.toggleMemoryPin(memory.id, !memory.pinned));
+        if (memory != null) builder.setNegativeButton("Delete", (d, w) ->
+                new AlertDialog.Builder(this).setMessage("Delete this saved memory?")
+                        .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> db.deleteMemory(memory.id)).show());
+        builder.show();
+    }
+
+    private void showProviders() {
+        List<ApiConfig> providers = db.providers();
+        ArrayList<String> names = new ArrayList<>();
+        names.add("+ Add provider");
+        for (ApiConfig item : providers) names.add(item.name + (item.id.equals(activeProviderId) ? "  · active" : ""));
+        new AlertDialog.Builder(this).setTitle("Model providers")
+                .setItems(names.toArray(new String[0]), (d, which) -> {
+                    if (which == 0) {
+                        ApiConfig config = new ApiConfig();
+                        config.id = UUID.randomUUID().toString();
+                        config.name = "My provider";
+                        config.baseUrl = "";
+                        config.model = "";
+                        config.systemPrompt = "";
+                        config.headers = "";
+                        editProvider(config, true);
+                    } else {
+                        ApiConfig config = providers.get(which - 1);
+                        new AlertDialog.Builder(this).setTitle(config.name)
+                                .setItems(new String[]{"Use provider", "Edit", "Test connection", "Delete"}, (x, action) -> {
+                                    if (action == 0) {
+                                        activeProviderId = config.id;
+                                        getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
+                                        refreshTitle();
+                                        toast("Using " + config.name);
+                                    } else if (action == 1) editProvider(config, false);
+                                    else if (action == 2) testProvider(config);
+                                    else new AlertDialog.Builder(this).setMessage("Remove " + config.name + "?")
+                                            .setNegativeButton("Cancel", null).setPositiveButton("Remove", (y, z) -> {
+                                                db.deleteProvider(config.id); secrets.remove("token_" + config.id);
+                                                if (config.id.equals(activeProviderId)) activeProviderId = "";
+                                            }).show();
+                                }).show();
+                    }
+                }).show();
+    }
+
+    private void editProvider(ApiConfig old, boolean create) {
+        ApiConfig config = new ApiConfig();
+        config.id = old.id; config.name = old.name; config.baseUrl = old.baseUrl; config.model = old.model;
+        config.systemPrompt = old.systemPrompt; config.headers = old.headers; config.temperature = old.temperature;
+        config.maxTokens = old.maxTokens; config.contextWindow = old.contextWindow; config.timeoutSeconds = old.timeoutSeconds;
+        config.streaming = old.streaming;
+        try { config.token = secrets.get("token_" + old.id); }
+        catch (Exception e) { toast("Could not read the saved token: " + e.getMessage()); return; }
+        LinearLayout form = column();
+        EditText name = addField(form, "Provider name", config.name, false);
+        EditText base = addField(form, "API base URL (for example https://host/v1)", config.baseUrl, false);
+        EditText model = addField(form, "Model ID", config.model, false);
+        EditText token = addField(form, "API token (stored encrypted)", "", true);
+        token.setHint(config.token.isEmpty() ? "API token" : "Leave blank to keep saved token");
+        EditText temperature = addField(form, "Temperature (0–2)", Double.toString(config.temperature), false);
+        EditText maxTokens = addField(form, "Maximum output tokens", Integer.toString(config.maxTokens), false);
+        EditText context = addField(form, "Context window size", Integer.toString(config.contextWindow), false);
+        EditText timeout = addField(form, "Request timeout in seconds", Integer.toString(config.timeoutSeconds), false);
+        EditText headers = addField(form, "Custom headers (one Name: value per line)", config.headers, true);
+        EditText prompt = addField(form, "Custom system prompt", config.systemPrompt, true);
+        CheckBox streaming = new CheckBox(this);
+        streaming.setText("Use streaming responses");
+        streaming.setTextColor(TEXT);
+        streaming.setChecked(config.streaming);
+        form.addView(streaming);
+        ScrollView scroll = new ScrollView(this); scroll.addView(form);
+        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Provider settings")
+                .setView(scroll).setNegativeButton("Cancel", null)
+                .setNeutralButton("Test connection", null)
+                .setPositiveButton("Save", null).create();
+        dialog.setOnShowListener(ignored -> {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                try {
+                    config.name = nonempty(name.getText().toString(), "Provider name");
+                    config.baseUrl = nonempty(base.getText().toString(), "API base URL");
+                    config.model = nonempty(model.getText().toString(), "Model ID");
+                    config.temperature = Double.parseDouble(temperature.getText().toString());
+                    config.maxTokens = Integer.parseInt(maxTokens.getText().toString());
+                    config.contextWindow = Integer.parseInt(context.getText().toString());
+                    config.timeoutSeconds = Integer.parseInt(timeout.getText().toString());
+                    config.headers = headers.getText().toString();
+                    config.systemPrompt = prompt.getText().toString();
+                    config.streaming = streaming.isChecked();
+                    String newToken = token.getText().toString().trim();
+                    if (!newToken.isEmpty()) config.token = newToken;
+                    if (config.temperature < 0 || config.temperature > 2 || config.maxTokens < 1
+                            || config.contextWindow < 512 || config.timeoutSeconds < 5) throw new IllegalArgumentException("Check temperature, token, context, and timeout values.");
+                    if (config.token == null || config.token.isEmpty()) throw new IllegalArgumentException("Add an API token.");
+                    secrets.put("token_" + config.id, config.token);
+                    db.saveProvider(config);
+                    if (activeProviderId.isEmpty() || create) {
+                        activeProviderId = config.id;
+                        getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
+                    }
+                    refreshTitle();
+                    dialog.dismiss();
+                    toast("Provider saved.");
+                } catch (Exception e) { toast(e.getMessage() == null ? "Could not save provider." : e.getMessage()); }
+            });
+            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
+                try {
+                    ApiConfig test = readProviderForm(config, name, base, model, token, temperature, maxTokens, context, timeout, headers, prompt, streaming);
+                    testProvider(test);
+                } catch (Exception e) { toast(e.getMessage()); }
+            });
+        });
+        dialog.show();
+    }
+
+    private ApiConfig readProviderForm(ApiConfig original, EditText name, EditText base, EditText model, EditText token,
+                                       EditText temperature, EditText maxTokens, EditText context, EditText timeout,
+                                       EditText headers, EditText prompt, CheckBox streaming) throws Exception {
+        ApiConfig c = new ApiConfig();
+        c.id = original.id; c.name = name.getText().toString(); c.baseUrl = nonempty(base.getText().toString(), "API base URL");
+        c.model = nonempty(model.getText().toString(), "Model ID");
+        c.token = token.getText().toString().trim().isEmpty() ? secrets.get("token_" + c.id) : token.getText().toString().trim();
+        c.temperature = Double.parseDouble(temperature.getText().toString());
+        c.maxTokens = Integer.parseInt(maxTokens.getText().toString());
+        c.contextWindow = Integer.parseInt(context.getText().toString());
+        c.timeoutSeconds = Integer.parseInt(timeout.getText().toString());
+        c.headers = headers.getText().toString(); c.systemPrompt = prompt.getText().toString(); c.streaming = streaming.isChecked();
+        return c;
+    }
+
+    private void testProvider(ApiConfig config) {
+        if (config.token == null || config.token.trim().isEmpty()) { toast("Add an API token first."); return; }
+        toast("Testing provider…");
+        background.execute(() -> {
+            try {
+                JSONArray messages = new JSONArray();
+                messages.put(new JSONObject().put("role", "user").put("content", "Reply with the word OK."));
+                new OpenAiClient().complete(config, messages);
+                runOnUiThread(() -> toast("Connection successful."));
+            } catch (Exception e) {
+                String message = e.getMessage() == null ? "Connection failed." : e.getMessage();
+                runOnUiThread(() -> toast("Connection failed: " + message));
+            }
+        });
+    }
+
+    private ApiConfig activeConfig() {
+        for (ApiConfig config : db.providers()) {
+            if (config.id.equals(activeProviderId)) {
+                try { config.token = secrets.get("token_" + config.id); }
+                catch (Exception e) { toast("Could not read the provider token."); }
+                return config;
+            }
+        }
+        return null;
+    }
+
+    private void queueMemoryExtraction(ApiConfig config) {
+        if (!getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true)
+                || !getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true)) return;
+        List<ChatMessage> transcript = db.messages(conversationId, 32);
+        if (transcript.size() < 2) return;
+        String targetConversation = conversationId;
+        background.execute(() -> {
+            try {
+                StringBuilder conversation = new StringBuilder();
+                for (ChatMessage item : transcript) {
+                    conversation.append(item.role).append(": ").append(item.content).append('\n');
+                }
+                JSONArray request = new JSONArray();
+                request.put(new JSONObject().put("role", "system").put("content",
+                        "Extract durable, useful user facts and provide a concise episode summary. Do not infer sensitive facts. " +
+                        "Return only JSON: {\"summary\":\"...\",\"memories\":[{\"category\":\"Personal|Preferences|Projects|Goals|Work|Education|Other\",\"content\":\"concise fact\"}]}. " +
+                        "Use an empty array if there are no useful new memories. Avoid duplicates."));
+                request.put(new JSONObject().put("role", "user").put("content", conversation.toString()));
+                String response = new OpenAiClient().complete(config, request);
+                int start = response.indexOf('{'), end = response.lastIndexOf('}');
+                if (start < 0 || end <= start) return;
+                JSONObject extracted = new JSONObject(response.substring(start, end + 1));
+                String summary = extracted.optString("summary", "").trim();
+                if (!summary.isEmpty()) db.setSummary(targetConversation, summary);
+                JSONArray facts = extracted.optJSONArray("memories");
+                if (facts != null) for (int i = 0; i < Math.min(facts.length(), 12); i++) {
+                    JSONObject fact = facts.optJSONObject(i);
+                    if (fact != null && !fact.optString("content").trim().isEmpty()) {
+                        db.saveMemory(fact.optString("category", "Other"), fact.optString("content"), targetConversation);
+                    }
+                }
+            } catch (Exception ignored) {
+                // Extraction is best-effort and never blocks chat.
+            }
+        });
+    }
+
+    private void updateSendButton() {
+        if (sendButton == null) return;
+        sendButton.setText(generating ? "Stop" : "Send");
+        sendButton.setBackground(round(generating ? Color.rgb(222, 130, 130) : ACCENT, 20));
+    }
+    private void scrollToBottom() {
+        if (messageScroll != null) messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
+    }
+    private void hideKeyboard() {
+        try { ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(composer.getWindowToken(), 0); }
+        catch (Exception ignored) {}
+    }
+    private void toast(String message) { Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
+    private String nonempty(String value, String label) {
+        if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException(label + " is required.");
+        return value.trim();
+    }
+    private EditText addField(LinearLayout parent, String hint, String value, boolean multiline) {
+        EditText field = editField(value, multiline); field.setHint(hint);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(8); parent.addView(field, params); return field;
+    }
+    private EditText editField(String value, boolean multiline) {
+        EditText field = new EditText(this);
+        field.setTextColor(TEXT); field.setHintTextColor(MUTED); field.setTextSize(15);
+        field.setSingleLine(!multiline); field.setText(value == null ? "" : value);
+        field.setPadding(dp(12), dp(10), dp(12), dp(10));
+        field.setBackground(round(SURFACE, 10));
+        if (multiline) { field.setMinLines(2); field.setMaxLines(5); field.setGravity(Gravity.TOP | Gravity.START); }
+        return field;
+    }
+    private LinearLayout column() {
+        LinearLayout layout = new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(16), dp(8), dp(16), dp(8)); return layout;
+    }
+    private Button topButton(String label, View.OnClickListener action) {
+        Button button = new Button(this); button.setText(label); button.setTextSize(11);
+        button.setTextColor(TEXT); button.setAllCaps(false); button.setMinWidth(0); button.setMinimumWidth(0);
+        button.setPadding(dp(5), 0, dp(5), 0); button.setBackgroundColor(Color.TRANSPARENT);
+        button.setOnClickListener(action); return button;
+    }
+    private TextView text(String value, int size, int color, boolean bold) {
+        TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
+        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        return view;
+    }
+    private GradientDrawable round(int color, int radius) {
+        GradientDrawable drawable = new GradientDrawable(); drawable.setColor(color); drawable.setCornerRadius(dp(radius));
+        return drawable;
+    }
+    private LinearLayout.LayoutParams wrap() { return new LinearLayout.LayoutParams(-2, dp(48)); }
+    private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
+
+    @Override protected void onDestroy() {
+        if (generating && api != null) api.cancel();
+        if (background != null) background.shutdownNow();
+        if (db != null) db.close();
+        super.onDestroy();
+    }
+}
