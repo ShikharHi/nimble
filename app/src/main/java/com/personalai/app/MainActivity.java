@@ -77,6 +77,7 @@ public final class MainActivity extends Activity {
     private StringBuilder draft = new StringBuilder();
     private boolean memoryScreenVisible;
     private boolean settingsScreenVisible;
+    private boolean memoryReturnToSettings;
     private EditText memorySearchField;
     private LinearLayout memoryList;
     private String memoryCategoryFilter = "All";
@@ -582,6 +583,8 @@ public final class MainActivity extends Activity {
     }
 
     private void showMemories() {
+        memoryReturnToSettings = settingsScreenVisible;
+        settingsScreenVisible = false;
         memoryScreenVisible = true;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -596,8 +599,11 @@ public final class MainActivity extends Activity {
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
         back.setOnClickListener(v -> {
             memoryScreenVisible = false;
-            buildChat();
-            refreshMessages();
+            if (memoryReturnToSettings) showSettings();
+            else {
+                buildChat();
+                refreshMessages();
+            }
         });
         TextView heading = text("Memory", 23, TEXT, true);
         header.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -761,7 +767,16 @@ public final class MainActivity extends Activity {
 
             if (memory.sourceId != null && !memory.sourceId.isEmpty()) {
                 String sourceTitle = db.conversationTitle(memory.sourceId);
-                TextView source = text("Source · " + (sourceTitle.isEmpty() ? "Previous conversation" : sourceTitle), 11, MUTED, false);
+                TextView source = text(sourceTitle.isEmpty()
+                        ? "Source conversation unavailable"
+                        : "Open source conversation · " + sourceTitle, 11, MUTED, false);
+                if (!sourceTitle.isEmpty()) source.setOnClickListener(v -> {
+                    memoryScreenVisible = false;
+                    settingsScreenVisible = false;
+                    conversationId = memory.sourceId;
+                    buildChat();
+                    refreshMessages();
+                });
                 item.addView(source);
             }
 
