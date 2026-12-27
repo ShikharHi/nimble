@@ -75,9 +75,16 @@ public final class MemoryExtractionWorker extends Worker {
             boolean semanticEnabled = context.getSharedPreferences(
                     "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
             boolean summarySaved = !summary.isEmpty() && db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
-            if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()) {
-                try { db.setConversationEmbeddingForSummary(conversationId, summary, embeddings.embed(summary)); }
-                catch (Exception ignored) { /* Summary remains available for keyword retrieval. */ }
+            if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()
+                    && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                    .getBoolean("semantic_memory", false)) {
+                try {
+                    float[] vector = embeddings.embed(summary);
+                    if (embeddings.isInstalled() && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                            .getBoolean("semantic_memory", false)) {
+                        db.setConversationEmbeddingForSummary(conversationId, summary, vector);
+                    }
+                } catch (Exception ignored) { /* Summary remains available for keyword retrieval. */ }
             }
             JSONArray facts = extracted.optJSONArray("memories");
             if (facts != null) {
@@ -93,7 +100,12 @@ public final class MemoryExtractionWorker extends Worker {
                     if (db.saveMemory(category, content, conversationId) && semanticEnabled && embeddings.isInstalled()) {
                         try {
                             long memoryId = db.findMemoryId(content, conversationId);
-                            if (memoryId > 0) db.setMemoryEmbeddingForContent(memoryId, content, embeddings.embed(content));
+                            float[] vector = embeddings.embed(content);
+                            if (memoryId > 0 && embeddings.isInstalled()
+                                    && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                                    .getBoolean("semantic_memory", false)) {
+                                db.setMemoryEmbeddingForContent(memoryId, content, vector);
+                            }
                         } catch (Exception ignored) {
                             // Saved fact remains searchable with keyword retrieval.
                         }
