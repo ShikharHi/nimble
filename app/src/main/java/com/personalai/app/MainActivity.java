@@ -694,7 +694,7 @@ public final class MainActivity extends Activity {
                 try {
                     StringBuilder conversation = new StringBuilder();
                     for (ChatMessage item : transcript) {
-                        conversation.append(item.role).append(": ").append(item.content).append('\\n');
+                        conversation.append(item.role).append(": ").append(item.content).append('\n');
                     }
                     JSONArray request = new JSONArray();
                     request.put(new JSONObject().put("role", "system").put("content",
