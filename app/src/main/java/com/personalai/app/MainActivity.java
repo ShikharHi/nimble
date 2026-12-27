@@ -248,6 +248,12 @@ public final class MainActivity extends Activity {
         if (destroyed || generating || !targetConversation.equals(conversationId)) return;
         boolean memoryEnabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
         String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
+        if (memoryEnabled) {
+            String episodes = db.relevantConversationSummaries(lastUserText, queryEmbedding);
+            String pastMessages = db.searchMessagesAcrossConversations(lastUserText, targetConversation, 3);
+            if (!episodes.isEmpty()) relevant += "\\nRelevant previous conversation summaries:\\n" + episodes;
+            if (!pastMessages.isEmpty()) relevant += "\\nRelevant messages from other conversations:\\n" + pastMessages;
+        }
         String summary = memoryEnabled ? db.summary(targetConversation) : "";
         JSONArray messages;
         applyPersonalization(config);
@@ -773,6 +779,14 @@ public final class MainActivity extends Activity {
                         indexed++;
                     } catch (Exception ignored) {
                         // Keep the memory available to keyword retrieval if local inference fails.
+                    }
+                }
+                for (String[] episode : db.conversationSummariesMissingEmbeddings()) {
+                    try {
+                        db.setConversationEmbedding(episode[0], embeddingEngine.embed(episode[1]));
+                        indexed++;
+                    } catch (Exception ignored) {
+                        // Keep episodic summaries available to keyword retrieval.
                     }
                 }
                 final int count = indexed;
