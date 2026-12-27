@@ -231,7 +231,7 @@ final class AppDb extends SQLiteOpenHelper {
         return result;
     }
     boolean saveMemory(String category, String content, String sourceId) {
-        if (content == null || content.trim().isEmpty()) return;
+        if (content == null || content.trim().isEmpty()) return false;
         String cleanContent = content.trim();
         if (cleanContent.length() > 500) cleanContent = cleanContent.substring(0, 500).trim();
         String cleanCategory = category == null || category.trim().isEmpty() ? "Other" : category.trim();
