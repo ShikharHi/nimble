@@ -4,7 +4,7 @@ An offline-first Android chat app for user-configured OpenAI-compatible chat-com
 
 ## Build and install
 
-Requirements: JDK 8, Android SDK Platform 24 or newer, Android build tools (`aapt`, `zipalign`, `apksigner`), `curl`, and Maven Central access for the pinned legacy dex/lambda tools. Set `JAVA_HOME` to JDK 8 and `ANDROID_SDK_ROOT` if the SDK is not at `/usr/lib/android-sdk`.
+Requirements: JDK 17 or newer, Android SDK Platform 24 or newer, Gradle 8.9 or newer, and Maven Central access. Set `ANDROID_SDK_ROOT` if the SDK is not configured automatically.
 
 ```sh
 ./tests/run.sh
@@ -23,7 +23,7 @@ RELEASE_KEY_PASSWORD='…' \
 ./build.sh
 ```
 
-The release build fails if any signing setting is missing or the keystore cannot be found. Keep the keystore and passwords out of the repository and source control. The release output is `build/outputs/apk/release/app-release.apk`. The shell build backports Java 8 lambdas for the bundled legacy dx path, then uses Android SDK APK packaging tools.
+The release build fails if any signing setting is missing or the keystore cannot be found. Keep the keystore and passwords out of the repository and source control. The release output is `app/build/outputs/apk/release/app-release.apk`. The shell script delegates to the same Gradle Android build used by CI, including ONNX Runtime and its native Android libraries.
 
 ## Configure a model
 
