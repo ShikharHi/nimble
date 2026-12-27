@@ -31,6 +31,7 @@ import androidx.work.Data;
 import androidx.work.ExistingWorkPolicy;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
+import androidx.work.WorkInfo;
 
 import io.noties.markwon.Markwon;
 import io.noties.markwon.ext.tables.TablePlugin;
@@ -700,6 +701,31 @@ public final class MainActivity extends Activity {
             @Override public void afterTextChanged(Editable s) {}
         });
         renderMemoryList();
+        refreshMemoryWorkStatus();
+    }
+
+    private void refreshMemoryWorkStatus() {
+        try {
+            com.google.common.util.concurrent.ListenableFuture<List<WorkInfo>> future =
+                    WorkManager.getInstance(getApplicationContext()).getWorkInfosByTag("memory-extraction");
+            future.addListener(() -> {
+                try {
+                    List<WorkInfo> work = future.get();
+                    boolean active = false, failed = false;
+                    for (WorkInfo info : work) {
+                        if (info.getState() == WorkInfo.State.RUNNING || info.getState() == WorkInfo.State.ENQUEUED
+                                || info.getState() == WorkInfo.State.BLOCKED) active = true;
+                        if (info.getState() == WorkInfo.State.FAILED) failed = true;
+                    }
+                    final String message = active ? "Memory extraction is running in the background."
+                            : (failed ? "A memory update failed after retries. It will retry after a future chat."
+                            : "Your personal context is stored on this device.");
+                    runOnUiThread(() -> {
+                        if (memoryScreenVisible && statusView != null && !destroyed) statusView.setText(message);
+                    });
+                } catch (Exception ignored) {}
+            }, background);
+        } catch (Exception ignored) {}
     }
 
     private void renderMemoryList() {
@@ -1131,6 +1157,7 @@ public final class MainActivity extends Activity {
                 .build();
         OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(MemoryExtractionWorker.class)
                 .setInputData(input)
+                .addTag("memory-extraction")
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build();
         WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
@@ -1138,6 +1165,7 @@ public final class MainActivity extends Activity {
                 ExistingWorkPolicy.REPLACE,
                 request);
         if (targetConversation.equals(conversationId)) statusView.setText("Memory update queued");
+        if (memoryScreenVisible) refreshMemoryWorkStatus();
     }
 
     private void updateSendButton() {
