@@ -26,7 +26,11 @@ final class OpenAiClient {
         void onError(String message);
     }
 
-    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {\n        Thread thread = new Thread(r, "personal-ai-http");\n        thread.setDaemon(true);\n        return thread;\n    });
+    private static final ExecutorService EXECUTOR = Executors.newCachedThreadPool(r -> {
+        Thread thread = new Thread(r, "personal-ai-http");
+        thread.setDaemon(true);
+        return thread;
+    });
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Request> requests = ConcurrentHashMap.newKeySet();
 
@@ -65,7 +69,8 @@ final class OpenAiClient {
                             }
                             pending.setLength(0);
                         } else if (line.startsWith("data:")) {
-                            if (pending.length() > 0) pending.append('\n');
+                            if (pending.length() > 0) pending.append('
+');
                             pending.append(line.substring(5).trim());
                         }
                     }
@@ -142,7 +147,8 @@ final class OpenAiClient {
             connection.setRequestProperty("Authorization", "Bearer " + config.token.trim());
         }
         if (config.headers != null) {
-            for (String header : config.headers.split("\\r?\\n")) {
+            for (String header : config.headers.split("\\r?\
+")) {
                 int colon = header.indexOf(':');
                 if (colon > 0) {
                     String name = header.substring(0, colon).trim();
@@ -201,7 +207,8 @@ final class OpenAiClient {
             case 429: hint = "Rate limit reached. Wait briefly and retry (HTTP 429)."; break;
             default: hint = "Provider returned HTTP " + status + ".";
         }
-        return body.isEmpty() ? hint : hint + "\n" + body;
+        return body.isEmpty() ? hint : hint + "
+" + body;
     }
 
     private String readableError(Exception e) {
@@ -216,7 +223,8 @@ final class OpenAiClient {
         StringBuilder text = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String line;
-            while ((line = reader.readLine()) != null) text.append(line).append('\n');
+            while ((line = reader.readLine()) != null) text.append(line).append('
+');
         }
         return text.toString();
     }
