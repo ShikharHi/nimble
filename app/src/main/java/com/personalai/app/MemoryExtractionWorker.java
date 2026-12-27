@@ -66,10 +66,13 @@ public final class MemoryExtractionWorker extends Worker {
 
             String summary = extracted.optString("summary", "").trim();
             if (summary.length() > 1200) summary = summary.substring(0, 1200);
-            db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
-
             boolean semanticEnabled = context.getSharedPreferences(
                     "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
+            boolean summarySaved = db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
+            if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()) {
+                try { db.setConversationEmbedding(conversationId, embeddings.embed(summary)); }
+                catch (Exception ignored) { /* Summary remains available for keyword retrieval. */ }
+            }
             JSONArray facts = extracted.optJSONArray("memories");
             if (facts != null) {
                 for (int i = 0; i < Math.min(facts.length(), 8); i++) {
