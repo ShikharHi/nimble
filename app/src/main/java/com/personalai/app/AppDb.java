@@ -199,17 +199,21 @@ final class AppDb extends SQLiteOpenHelper {
     }
 
     boolean setSummaryIfLatest(String conversationId, String summary, long expectedLatestMessageId) {
-        if (latestMessageId(conversationId) != expectedLatestMessageId) return false;
         ContentValues values = new ContentValues();
         values.put("summary", summary == null ? "" : summary);
         values.putNull("embedding");
-        return getWritableDatabase().update("conversations", values,
-                "id=?", new String[]{conversationId}) > 0;
+        String where = "id=? AND EXISTS (SELECT 1 FROM messages WHERE conversation_id=? AND id=?)"
+                + " AND NOT EXISTS (SELECT 1 FROM messages WHERE conversation_id=? AND id>?)";
+        String[] args = {conversationId, conversationId, Long.toString(expectedLatestMessageId),
+                conversationId, Long.toString(expectedLatestMessageId)};
+        return getWritableDatabase().update("conversations", values, where, args) > 0;
     }
 
     void setSummary(String conversationId, String summary) {
-        ContentValues v = new ContentValues(); v.put("summary", summary);
-        getWritableDatabase().update("conversations", v, "id=?", new String[]{conversationId});
+        ContentValues values = new ContentValues();
+        values.put("summary", summary == null ? "" : summary);
+        values.putNull("embedding");
+        getWritableDatabase().update("conversations", values, "id=?", new String[]{conversationId});
     }
 
     List<String[]> conversationSummariesMissingEmbeddings() {
