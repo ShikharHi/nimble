@@ -2,7 +2,7 @@ name: Tests
 
 on:
   push:
-    branches: [main, "hardening/**"]
+    branches: [main, "hardening/**", "testing/**"]
   pull_request:
     branches: [main]
 
@@ -10,8 +10,9 @@ permissions:
   contents: read
 
 jobs:
-  unit-and-provider-tests:
+  unit-provider-and-android-tests:
     runs-on: ubuntu-latest
+    timeout-minutes: 35
     steps:
       - name: Check out source
         uses: actions/checkout@v4
@@ -20,7 +21,22 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
-      - name: Check build script syntax
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: "8.9"
+      - name: Check legacy build script syntax
         run: sh -n build.sh
       - name: Run core and mock-provider tests
         run: sh tests/run.sh
+      - name: Compile Android debug APK
+        run: gradle --no-daemon :app:assembleDebug
+
+      - name: Run Android SQLite instrumentation tests
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 35
+          arch: x86_64
+          profile: pixel_2
+          disable-animations: true
+          script: gradle --no-daemon :app:connectedDebugAndroidTest
