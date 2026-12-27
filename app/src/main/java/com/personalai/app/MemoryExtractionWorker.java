@@ -93,9 +93,18 @@ public final class MemoryExtractionWorker extends Worker {
                     }
                 }
             }
+            context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
+                    .putString("memory_status", "success").apply();
             return Result.success();
         } catch (Exception error) {
-            return getRunAttemptCount() < 8 ? Result.retry() : Result.failure();
+            if (getRunAttemptCount() < 8) {
+                context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
+                        .putString("memory_status", "retrying").apply();
+                return Result.retry();
+            }
+            context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit()
+                    .putString("memory_status", "failed").apply();
+            return Result.failure();
         } finally {
             embeddings.close();
             db.close();
