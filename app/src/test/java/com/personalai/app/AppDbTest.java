@@ -113,4 +113,30 @@ public final class AppDbTest {
         assertTrue(db.messages(id, 20).isEmpty());
         assertFalse(db.conversations(true).stream().anyMatch(item -> id.equals(item.id)));
     }
+
+    @Test public void memoryRetrievalUsesWholeTokensAndRanksMatches() {
+        db.saveMemory("Projects", "Builds Android applications", "conversation-a");
+        db.saveMemory("Education", "Studies physics and mathematics", "conversation-b");
+        db.saveMemory("Preferences", "Prefers concise answers", "conversation-c");
+
+        String relevant = db.relevantMemories("I am studying physics");
+
+        assertTrue(relevant.contains("Studies physics and mathematics"));
+        assertFalse(relevant.contains("Builds Android applications"));
+        assertFalse(relevant.contains("Prefers concise answers"));
+    }
+
+    @Test public void savingMemoryRejectsPartialOverlapButSkipsNearDuplicates() {
+        assertTrue(db.saveMemory("Personal", "Lives in India", "conversation-a"));
+        assertTrue(db.saveMemory("Education", "Lives in India and studies computer science", "conversation-b"));
+        assertFalse(db.saveMemory("Personal", "Lives in India", "conversation-c"));
+        assertEquals(2, db.memories(null).size());
+    }
+
+    @Test public void memoryLengthIsBounded() {
+        StringBuilder longFact = new StringBuilder();
+        for (int i = 0; i < 700; i++) longFact.append('x');
+        assertTrue(db.saveMemory("Personal", longFact.toString(), "conversation-a"));
+        assertEquals(500, db.memories(null).get(0).content.length());
+    }
 }
