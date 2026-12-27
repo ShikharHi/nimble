@@ -221,6 +221,32 @@ public final class MainActivity extends Activity {
         requestAssistant(config);
     }
 
+    private boolean looksLikeMemoryRecall(String message) {
+        String value = message == null ? "" : message.toLowerCase(Locale.ROOT);
+        return value.contains("last week") || value.contains("previous chat")
+                || value.contains("earlier conversation") || value.contains("what did i tell")
+                || value.contains("what did i say") || value.contains("what did we decide")
+                || value.contains("we discussed") || value.contains("remember when")
+                || value.contains("from our last") || value.contains("in a previous");
+    }
+
+    private void suggestSemanticMemoryIfUseful(String message) {
+        if (embeddingEngine.isInstalled()
+                || getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false)
+                || getPreferences(MODE_PRIVATE).getBoolean("semantic_prompt_dismissed", false)
+                || !looksLikeMemoryRecall(message)) return;
+        AlertDialog dialog = new AlertDialog.Builder(this)
+                .setTitle("Find past details by meaning?")
+                .setMessage("This question may benefit from semantic memory. You can download a small quantized embedding model (about 23 MB) that runs locally on this phone. This reply will still use keyword recall.")
+                .setNegativeButton("Not now", (d, which) ->
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_prompt_dismissed", true).apply())
+                .setPositiveButton("Download model", (d, which) -> installEmbeddingModel())
+                .create();
+        dialog.setOnCancelListener(d ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_prompt_dismissed", true).apply());
+        dialog.show();
+    }
+
     private void requestAssistant(ApiConfig config) {
         if (generating || preparingRequest) return;
         if (config.token == null || config.token.trim().isEmpty()) {
@@ -235,6 +261,7 @@ public final class MainActivity extends Activity {
             return;
         }
         final String lastUserText = history.get(history.size() - 1).content;
+        suggestSemanticMemoryIfUseful(lastUserText);
         final boolean memoryEnabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
         final boolean semanticEnabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
         applyPersonalization(config);
