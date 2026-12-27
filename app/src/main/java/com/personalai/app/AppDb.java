@@ -231,6 +231,11 @@ final class AppDb extends SQLiteOpenHelper {
         return result;
     }
     void saveMemory(String category, String content, String sourceId) {
+        if (content == null || content.trim().isEmpty()) return;
+        String cleanContent = content.trim();
+        if (cleanContent.length() > 500) cleanContent = cleanContent.substring(0, 500).trim();
+        String cleanCategory = category == null || category.trim().isEmpty() ? "Other" : category.trim();
+        if (cleanCategory.length() > 40) cleanCategory = cleanCategory.substring(0, 40);
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -238,9 +243,15 @@ final class AppDb extends SQLiteOpenHelper {
             try (Cursor c = db.rawQuery("SELECT content FROM memories", null)) {
                 while (c.moveToNext()) facts.add(c.getString(0));
             }
-            if (MemoryDeduplicator.isDuplicate(facts, content)) return;
-            ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content.trim());
-            v.put("source_id", sourceId == null ? "" : sourceId); v.put("updated_at", System.currentTimeMillis());
+            if (MemoryDeduplicator.isDuplicate(facts, cleanContent)) {
+                db.setTransactionSuccessful();
+                return;
+            }
+            ContentValues v = new ContentValues();
+            v.put("category", cleanCategory);
+            v.put("content", cleanContent);
+            v.put("source_id", sourceId == null ? "" : sourceId);
+            v.put("updated_at", System.currentTimeMillis());
             db.insertOrThrow("memories", null, v);
             db.setTransactionSuccessful();
         } finally {
@@ -260,17 +271,31 @@ final class AppDb extends SQLiteOpenHelper {
     void clearMemories() { getWritableDatabase().delete("memories", null, null); }
     String relevantMemories(String prompt) {
         List<Memory> all = memories(null);
-        String lower = prompt.toLowerCase();
-        StringBuilder result = new StringBuilder();
-        for (Memory m : all) {
-            String[] words = m.content.toLowerCase().split("[^\\p{L}\\p{N}]+");
+        java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
+        ArrayList<Memory> ranked = new ArrayList<>();
+        final java.util.HashMap<Long, Integer> scores = new java.util.HashMap<>();
+        for (Memory memory : all) {
+            java.util.Set<String> factTokens = MemoryDeduplicator.tokens(memory.content);
             int overlap = 0;
-            for (String word : words) if (word.length() > 3 && lower.contains(word)) overlap++;
-            if (m.pinned || overlap > 0) {
-                if (result.length() > 0) result.append("\n");
-                result.append("- [").append(m.category).append("] ").append(m.content);
+            for (String token : factTokens) if (queryTokens.contains(token)) overlap++;
+            if (memory.pinned || overlap > 0) {
+                ranked.add(memory);
+                scores.put(memory.id, (memory.pinned ? 1000 : 0) + overlap * 100
+                        + (int) (100.0 * overlap / Math.max(1, factTokens.size())));
             }
-            if (result.length() > 2500) break;
+        }
+        java.util.Collections.sort(ranked, (left, right) ->
+                Integer.compare(scores.get(right.id), scores.get(left.id)));
+        StringBuilder result = new StringBuilder();
+        int included = 0;
+        for (Memory memory : ranked) {
+            if (included >= 20) break;
+            String line = "- [" + memory.category + "] " + memory.content;
+            int extra = line.length() + (result.length() == 0 ? 0 : 1);
+            if (result.length() + extra > 2500) continue;
+            if (result.length() > 0) result.append("\\n");
+            result.append(line);
+            included++;
         }
         return result.toString();
     }
