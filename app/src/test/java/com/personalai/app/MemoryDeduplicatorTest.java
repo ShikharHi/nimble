@@ -34,4 +34,9 @@ public final class MemoryDeduplicatorTest {
     @Test public void blankCandidateIsRejected() {
         assertTrue(MemoryDeduplicator.isDuplicate(Collections.emptyList(), "   "));
     }
+
+    @Test public void shortFactsAreNotRejectedJustBecauseTheyHaveFewTokens() {
+        assertFalse(MemoryDeduplicator.isDuplicate(Collections.emptyList(), "AI"));
+        assertTrue(MemoryDeduplicator.isDuplicate(Collections.singletonList("AI"), "AI"));
+    }
 }
