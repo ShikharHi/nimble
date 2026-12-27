@@ -36,24 +36,25 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - Locally persisted conversations and messages in SQLite; create, select, rename, pin, archive, delete, search, and Markdown-share conversations.
 - OpenAI-compatible streaming/non-streaming completions, cancellation, provider profiles, custom headers, connection test, and readable HTTP/network errors.
 - Android Keystore-encrypted provider tokens.
-- Persistent personal memories with manual editing, pinning, categories, source-conversation references, and automatic extraction of durable facts and episodic summaries.\n- Hybrid keyword + optional on-device semantic retrieval using a quantized MiniLM model downloaded on demand (about 23 MB); embeddings are generated and stored locally.
-- Recent-message context selection bounded by a configurable context size, plus summary and retrieved-memory injection.
-- Dedicated searchable memory screen with category filters, manual editing, pinning, source conversation references, and controls for automatic extraction and local semantic retrieval.
-- Copy, edit/resend, and regenerate message actions.
+- Persistent personal memories with manual editing, pinning, categories, source-conversation references, automatic durable-fact extraction, and episodic summaries.
+- Hybrid keyword + optional on-device semantic retrieval using a quantized MiniLM model downloaded on demand (about 23 MB); embeddings are generated and stored locally.
+- Dedicated searchable memory screen with category filters, manual editing, pinning, source conversation references, and controls for recall, extraction, and semantic retrieval.
+- Bounded context assembly using estimated tokens, recent messages, episodic summaries, and retrieved memories.
+- Native Markdown, tables, and local Prism4j syntax highlighting for common code languages.
+- Durable WorkManager memory extraction with exponential retry after provider/network failures.
 - No telemetry, analytics, or mandatory backend.
 
 ## Architecture
 
 - `MainActivity`: Android UI, chat interaction, settings, and background task orchestration.
 - `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and status/error parsing.
-- `ChatRequestBuilder`, `ContextBuilder`, `SseParser`: request and context assembly plus stream parsing.
-- `AppDb`: SQLite repositories/schema for conversation metadata, messages, memories, and provider profiles.
+- `ChatRequestBuilder`, `ContextBuilder`, `TokenEstimator`, `SseParser`: request construction, context budgeting, and stream parsing.
+- `AppDb`: SQLite repositories/schema for conversation metadata, messages, memories, provider profiles, and stored memory vectors.
 - `SecretStore`: per-provider token encryption through Android Keystore AES/GCM.
 - `MemoryDeduplicator`: conservative duplicate suppression for extracted facts.
 - `MemoryExtractionWorker`: durable, retryable extraction of long-term facts and episodic summaries.
-- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference for semantic retrieval.
-- `TokenEstimator`: approximate token budgeting for system prompt, memories, summaries, and recent messages.
-- Markwon: native Markdown, tables, and Prism4j code highlighting.\n- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference for semantic retrieval.
+- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference.
+- Markwon + Prism4j: native Markdown, tables, and code syntax highlighting.
 
 See [docs/architecture.md](docs/architecture.md) and [docs/database.md](docs/database.md).
 
