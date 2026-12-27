@@ -34,6 +34,9 @@ import androidx.work.WorkManager;
 
 import io.noties.markwon.Markwon;
 import io.noties.markwon.ext.tables.TablePlugin;
+import io.noties.markwon.syntax.SyntaxHighlightPlugin;
+import io.noties.markwon.syntax.Prism4jThemeDarkula;
+import io.noties.prism4j.Prism4j;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -84,7 +87,11 @@ public final class MainActivity extends Activity {
         secrets = new SecretStore(this);
         api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
-        markdown = Markwon.builder(this).usePlugin(TablePlugin.create(this)).build();
+        Prism4j prism = new Prism4j(new PersonalGrammarLocator());
+        markdown = Markwon.builder(this)
+                .usePlugin(TablePlugin.create(this))
+                .usePlugin(SyntaxHighlightPlugin.create(prism, Prism4jThemeDarkula.create()))
+                .build();
         activeProviderId = getPreferences(MODE_PRIVATE).getString("active_provider", "");
         List<AppDb.Conversation> chats = db.conversations(false);
         conversationId = chats.isEmpty() ? db.createConversation() : chats.get(0).id;
