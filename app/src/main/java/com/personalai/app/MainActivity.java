@@ -145,14 +145,15 @@ public final class MainActivity extends Activity {
         composer.setBackgroundColor(Color.TRANSPARENT);
         entry.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
         sendButton = new Button(this);
-        sendButton.setText("Send");
+        sendButton.setText("↑");
+        sendButton.setTextSize(21);
         sendButton.setTextColor(BG);
         sendButton.setAllCaps(false);
         sendButton.setBackground(round(ACCENT, 20));
         sendButton.setOnClickListener(v -> {
             if (generating) stopGeneration(); else sendMessage();
         });
-        entry.addView(sendButton, new LinearLayout.LayoutParams(-2, dp(44)));
+        entry.addView(sendButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(-1, -2);
         entryParams.bottomMargin = dp(4);
         root.addView(entry, entryParams);
@@ -327,27 +328,51 @@ public final class MainActivity extends Activity {
     }
 
     private TextView addMessageBubble(String role, String content, long timestamp, boolean ignored) {
+        boolean userMessage = "user".equals(role);
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(userMessage ? Gravity.END : Gravity.START);
+
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, dp(6), 0, dp(6));
-        TextView label = text("assistant".equals(role) ? "PERSONAL AI" : "YOU", 10, "assistant".equals(role) ? ACCENT : MUTED, true);
-        label.setLetterSpacing(0.08f);
-        wrap.addView(label);
+        wrap.setPadding(0, dp(7), 0, dp(7));
+
+        if (!userMessage) {
+            TextView label = text("PERSONAL AI", 10, ACCENT, true);
+            label.setLetterSpacing(0.08f);
+            label.setPadding(0, 0, 0, dp(5));
+            wrap.addView(label);
+        }
+
         TextView body = text(content, 16, TEXT, false);
         body.setTextIsSelectable(true);
         body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        body.setBackground(round("assistant".equals(role) ? SURFACE : Color.rgb(40, 49, 48), 16));
-        body.setPadding(dp(13), dp(12), dp(13), dp(12));
-        if ("assistant".equals(role) && markdown != null && !content.isEmpty()) {
-            markdown.setMarkdown(body, content);
+        body.setLineSpacing(dp(2), 1.0f);
+        if (userMessage) {
+            body.setBackground(round(Color.rgb(43, 49, 57), 18));
+            body.setPadding(dp(14), dp(11), dp(14), dp(11));
         } else {
-            body.setText(content.isEmpty() ? " " : content);
+            body.setBackgroundColor(Color.TRANSPARENT);
+            body.setPadding(0, dp(2), 0, dp(2));
         }
-        wrap.addView(body, new LinearLayout.LayoutParams(-1, -2));
+        if (!content.isEmpty() && !userMessage && markdown != null) markdown.setMarkdown(body, content);
+        else body.setText(content.isEmpty() ? " " : content);
+        LinearLayout.LayoutParams bodyParams = userMessage
+                ? new LinearLayout.LayoutParams(-2, -2)
+                : new LinearLayout.LayoutParams(-1, -2);
+        if (userMessage) bodyParams.width = Math.min(dp(300), getResources().getDisplayMetrics().widthPixels - dp(70));
+        wrap.addView(body, bodyParams);
+
         TextView time = text(android.text.format.DateFormat.format("h:mm a", timestamp).toString(), 10, MUTED, false);
-        time.setGravity("assistant".equals(role) ? Gravity.END : Gravity.START);
+        time.setGravity(userMessage ? Gravity.END : Gravity.START);
+        time.setPadding(0, dp(3), 0, 0);
         wrap.addView(time);
-        messageColumn.addView(wrap, new LinearLayout.LayoutParams(-1, -2));
+
+        LinearLayout.LayoutParams wrapParams = userMessage
+                ? new LinearLayout.LayoutParams(-2, -2)
+                : new LinearLayout.LayoutParams(-1, -2);
+        row.addView(wrap, wrapParams);
+        messageColumn.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return body;
     }
 
