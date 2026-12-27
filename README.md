@@ -42,7 +42,8 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - Bounded context assembly using estimated tokens, recent messages, episodic summaries, and retrieved memories.
 - Native Markdown, tables, and local Prism4j syntax highlighting for common code languages.
 - Durable WorkManager memory extraction with exponential retry after provider/network failures.
-- Personal AI name, preferred form of address, personality/response-style settings, and dark/light themes.\n- No telemetry, analytics, or mandatory backend.
+- Personal AI name, preferred form of address, personality/response-style settings, and dark/light themes.
+- No telemetry, analytics, or mandatory backend.
 
 ## Architecture
 
