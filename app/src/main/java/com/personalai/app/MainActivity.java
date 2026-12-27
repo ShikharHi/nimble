@@ -1501,8 +1501,16 @@ public final class MainActivity extends Activity {
             refreshMessages();
             return;
         }
-        if (memoryScreenVisible || settingsScreenVisible) {
+        if (memoryScreenVisible) {
             memoryScreenVisible = false;
+            if (memoryReturnToSettings) showSettings();
+            else {
+                buildChat();
+                refreshMessages();
+            }
+            return;
+        }
+        if (settingsScreenVisible) {
             settingsScreenVisible = false;
             buildChat();
             refreshMessages();
