@@ -58,7 +58,7 @@ public final class MockProviderTests {
             exchange.sendResponseHeaders(200, 0);
             if ("truncated".equals(model)) {
                 try (OutputStream out = exchange.getResponseBody()) {
-                    out.write("data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"partial\\"}}]}\\n\\n".getBytes(StandardCharsets.UTF_8));
+                    out.write("data: {\"choices\":[{\"delta\":{\"content\":\"partial\"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
                 }
                 return;
             }
