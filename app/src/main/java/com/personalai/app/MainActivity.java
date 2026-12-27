@@ -41,6 +41,7 @@ public final class MainActivity extends Activity {
     private AppDb db;
     private SecretStore secrets;
     private OpenAiClient api;
+    private LocalEmbeddingEngine embeddingEngine;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
     private LinearLayout root, messageColumn;
     private ScrollView messageScroll;
@@ -63,6 +64,7 @@ public final class MainActivity extends Activity {
         db = new AppDb(this);
         secrets = new SecretStore(this);
         api = new OpenAiClient();
+        embeddingEngine = new LocalEmbeddingEngine(this);
         activeProviderId = getPreferences(MODE_PRIVATE).getString("active_provider", "");
         List<AppDb.Conversation> chats = db.conversations(false);
         conversationId = chats.isEmpty() ? db.createConversation() : chats.get(0).id;
@@ -163,20 +165,46 @@ public final class MainActivity extends Activity {
             showProviders();
             return;
         }
-        List<ChatMessage> history = db.messages(conversationId, 80);
+        final String targetConversation = conversationId;
+        final List<ChatMessage> history = db.messages(targetConversation, 80);
         if (history.isEmpty() || !"user".equals(history.get(history.size() - 1).role)) {
             toast("There is no user message to send.");
             return;
         }
-        String lastUserText = history.get(history.size() - 1).content;
+        final String lastUserText = history.get(history.size() - 1).content;
+        boolean semanticEnabled = getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false);
+        if (semanticEnabled && embeddingEngine.isInstalled()) {
+            statusView.setText("Searching personal memory…");
+            try {
+                background.execute(() -> {
+                    float[] queryEmbedding = null;
+                    try { queryEmbedding = embeddingEngine.embed(lastUserText); }
+                    catch (Exception ignored) { /* Keyword retrieval remains available. */ }
+                    final float[] vector = queryEmbedding;
+                    runOnUiThread(() -> {
+                        if (destroyed || !targetConversation.equals(conversationId)) return;
+                        startAssistantRequest(config, targetConversation, history, lastUserText, vector);
+                    });
+                });
+            } catch (java.util.concurrent.RejectedExecutionException ignored) {
+                toast("Could not prepare semantic memory search.");
+            }
+        } else {
+            startAssistantRequest(config, targetConversation, history, lastUserText, null);
+        }
+    }
+
+    private void startAssistantRequest(ApiConfig config, String targetConversation,
+                                       List<ChatMessage> history, String lastUserText,
+                                       float[] queryEmbedding) {
+        if (destroyed || generating || !targetConversation.equals(conversationId)) return;
         boolean memoryEnabled = getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true);
-        String relevant = memoryEnabled ? db.relevantMemories(lastUserText) : "";
-        String summary = memoryEnabled ? db.summary(conversationId) : "";
+        String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
+        String summary = memoryEnabled ? db.summary(targetConversation) : "";
         JSONArray messages;
         try { messages = ContextBuilder.build(config, relevant, summary, history); }
         catch (Exception e) { toast("Could not prepare the request: " + e.getMessage()); return; }
 
-        final String targetConversation = conversationId;
         final long requestToken = ++generationToken;
         final StringBuilder responseDraft = new StringBuilder();
         generationConversationId = targetConversation;
