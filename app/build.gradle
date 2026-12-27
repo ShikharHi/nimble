@@ -19,6 +19,26 @@ android {
         targetCompatibility JavaVersion.VERSION_1_8
     }
 
+    signingConfigs {
+        release {
+            if (System.getenv("RELEASE_KEYSTORE") != null) {
+                storeFile file(System.getenv("RELEASE_KEYSTORE"))
+                storePassword System.getenv("RELEASE_STORE_PASSWORD")
+                keyAlias System.getenv("RELEASE_KEY_ALIAS")
+                keyPassword System.getenv("RELEASE_KEY_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            if (System.getenv("RELEASE_KEYSTORE") != null) {
+                signingConfig signingConfigs.release
+            }
+        }
+    }
+
     testOptions {
         unitTests.includeAndroidResources = true
     }
