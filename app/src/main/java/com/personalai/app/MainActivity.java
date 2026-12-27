@@ -691,36 +691,60 @@ public final class MainActivity extends Activity {
         if (transcript.size() < 2) return;
         try {
             background.execute(() -> {
-            try {
-                StringBuilder conversation = new StringBuilder();
-                for (ChatMessage item : transcript) {
-                    conversation.append(item.role).append(": ").append(item.content).append('\n');
-                }
-                JSONArray request = new JSONArray();
-                request.put(new JSONObject().put("role", "system").put("content",
-                        "Extract durable, useful user facts and provide a concise episode summary. Do not infer sensitive facts. " +
-                        "Return only JSON: {\"summary\":\"...\",\"memories\":[{\"category\":\"Personal|Preferences|Projects|Goals|Work|Education|Other\",\"content\":\"concise fact\"}]}. " +
-                        "Use an empty array if there are no useful new memories. Avoid duplicates."));
-                request.put(new JSONObject().put("role", "user").put("content", conversation.toString()));
-                String response = new OpenAiClient().complete(config, request);
-                int start = response.indexOf('{'), end = response.lastIndexOf('}');
-                if (start < 0 || end <= start) return;
-                JSONObject extracted = new JSONObject(response.substring(start, end + 1));
-                String summary = extracted.optString("summary", "").trim();
-                JSONArray facts = extracted.optJSONArray("memories");
-                runOnUiThread(() -> {
-                    if (destroyed) return;
+                try {
+                    StringBuilder conversation = new StringBuilder();
+                    for (ChatMessage item : transcript) {
+                        conversation.append(item.role).append(": ").append(item.content).append('\\n');
+                    }
+                    JSONArray request = new JSONArray();
+                    request.put(new JSONObject().put("role", "system").put("content",
+                            "Extract only durable facts the user explicitly stated about themselves. Never infer sensitive " +
+                            "personal attributes, diagnoses, beliefs, or secrets. Do not store temporary requests, guesses, " +
+                            "or assistant claims. Return only valid JSON with keys summary and memories. " +
+                            "summary must be a concise factual summary of this conversation (max 1200 characters). " +
+                            "memories must be an array of at most 8 objects with category and content; each content " +
+                            "must be one concise, independently useful fact (max 300 characters). Use an empty array " +
+                            "when there are no durable facts. Categories: Personal, Preferences, Projects, Goals, Work, Education, Other."));
+                    request.put(new JSONObject().put("role", "user").put("content", conversation.toString()));
+                    String response = new OpenAiClient().complete(config, request);
+                    int jsonStart = response.indexOf('{'), jsonEnd = response.lastIndexOf('}');
+                    if (jsonStart < 0 || jsonEnd <= jsonStart) throw new IllegalArgumentException("Invalid memory response.");
+                    JSONObject extracted = new JSONObject(response.substring(jsonStart, jsonEnd + 1));
+                    String summary = extracted.optString("summary", "").trim();
+                    if (summary.length() > 1200) summary = summary.substring(0, 1200);
                     if (!summary.isEmpty()) db.setSummary(targetConversation, summary);
-                    if (facts != null) for (int i = 0; i < Math.min(facts.length(), 12); i++) {
-                        JSONObject fact = facts.optJSONObject(i);
-                        if (fact != null && !fact.optString("content").trim().isEmpty()) {
-                            db.saveMemory(fact.optString("category", "Other"), fact.optString("content"), targetConversation);
+                    JSONArray facts = extracted.optJSONArray("memories");
+                    int saved = 0;
+                    if (facts != null) {
+                        for (int i = 0; i < Math.min(facts.length(), 8); i++) {
+                            JSONObject fact = facts.optJSONObject(i);
+                            if (fact == null) continue;
+                            String content = fact.optString("content", "").trim();
+                            if (content.isEmpty()) continue;
+                            if (content.length() > 300) content = content.substring(0, 300).trim();
+                            String category = fact.optString("category", "Other").trim();
+                            if (!category.matches("(?i)Personal|Preferences|Projects|Goals|Work|Education|Other")) category = "Other";
+                            int before = db.memories(null).size();
+                            db.saveMemory(category, content, targetConversation);
+                            if (db.memories(null).size() > before) saved++;
                         }
                     }
-                });
-            } catch (Exception ignored) {
-                // Extraction is best-effort and never blocks chat.
-            }
+                    final int savedCount = saved;
+                    runOnUiThread(() -> {
+                        if (destroyed) return;
+                        if (targetConversation.equals(conversationId)) {
+                            statusView.setText("Memory updated");
+                            if (savedCount > 0) toast("Memory updated · " + savedCount + " new fact" + (savedCount == 1 ? "" : "s") + " saved.");
+                        }
+                    });
+                } catch (Exception error) {
+                    runOnUiThread(() -> {
+                        if (!destroyed && targetConversation.equals(conversationId)) {
+                            statusView.setText("Memory update failed");
+                            toast("Memory update failed. Your chat is safe; you can continue normally.");
+                        }
+                    });
+                }
             });
         } catch (java.util.concurrent.RejectedExecutionException ignored) {
             // Activity is shutting down; do not enqueue new background work.
