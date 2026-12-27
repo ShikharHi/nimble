@@ -1346,8 +1346,9 @@ public final class MainActivity extends Activity {
 
     private void readMemoryImport(android.net.Uri uri) {
         try {
-            StringBuilder json = new StringBuilder();
-            try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            byte[] jsonBytes;
+            try (java.io.InputStream input = getContentResolver().openInputStream(uri);
+                 java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
                 if (input == null) throw new IllegalStateException("Could not open the selected file.");
                 byte[] buffer = new byte[8192];
                 int read;
@@ -1355,10 +1356,11 @@ public final class MainActivity extends Activity {
                 while ((read = input.read(buffer)) != -1) {
                     total += read;
                     if (total > 2 * 1024 * 1024) throw new IllegalArgumentException("Memory import file is too large (2 MB maximum).");
-                    json.append(new String(buffer, 0, read, java.nio.charset.StandardCharsets.UTF_8));
+                    bytes.write(buffer, 0, read);
                 }
+                jsonBytes = bytes.toByteArray();
             }
-            JSONArray items = new JSONObject(json.toString()).optJSONArray("memories");
+            JSONArray items = new JSONObject(new String(jsonBytes, java.nio.charset.StandardCharsets.UTF_8)).optJSONArray("memories");
             if (items == null) throw new IllegalArgumentException("This file does not contain a memories array.");
             int imported = 0;
             for (int i = 0; i < Math.min(items.length(), 1000); i++) {
