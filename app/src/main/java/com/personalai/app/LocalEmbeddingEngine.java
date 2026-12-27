@@ -179,7 +179,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         }
     }
 
-    private static LongBuffer directLongBuffer(long[] values) {
+    static LongBuffer directLongBuffer(long[] values) {
         ByteBuffer bytes = ByteBuffer.allocateDirect(values.length * Long.BYTES)
                 .order(ByteOrder.nativeOrder());
         LongBuffer buffer = bytes.asLongBuffer();
