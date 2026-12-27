@@ -145,9 +145,8 @@ public final class AppDbTest {
     @Test public void semanticRetrievalFindsRelatedMemoryWithoutKeywordOverlap() {
         db.saveMemory("Personal", "Lives in India", "conversation-a");
         db.saveMemory("Projects", "Building an Android application", "conversation-b");
-        List<AppDb.Memory> memories = db.memories(null);
-        db.setMemoryEmbedding(memories.get(0).id, new float[]{1f, 0f, 0f});
-        db.setMemoryEmbedding(memories.get(1).id, new float[]{0f, 1f, 0f});
+        db.setMemoryEmbedding(db.findMemoryId("Lives in India", "conversation-a"), new float[]{1f, 0f, 0f});
+        db.setMemoryEmbedding(db.findMemoryId("Building an Android application", "conversation-b"), new float[]{0f, 1f, 0f});
 
         String retrieved = db.relevantMemories("Where is my home?", new float[]{0.99f, 0.01f, 0f});
 
