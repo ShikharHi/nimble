@@ -199,6 +199,13 @@ final class AppDb extends SQLiteOpenHelper {
                 new String[]{conversationId}, null, null, null)) { return c.moveToFirst() ? c.getString(0) : ""; }
     }
 
+    String conversationTitle(String id) {
+        try (Cursor c = getReadableDatabase().query("conversations", new String[]{"title"}, "id=?",
+                new String[]{id}, null, null, null)) {
+            return c.moveToFirst() ? c.getString(0) : "";
+        }
+    }
+
     void rename(String id, String title) {
         ContentValues v = new ContentValues(); v.put("title", title);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
