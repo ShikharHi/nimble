@@ -736,9 +736,12 @@ public final class MainActivity extends Activity {
                                 || info.getState() == WorkInfo.State.BLOCKED) active = true;
                         if (info.getState() == WorkInfo.State.FAILED) failed = true;
                     }
+                    String savedStatus = getPreferences(MODE_PRIVATE).getString("memory_status", "idle");
                     final String message = active ? "Memory extraction is running in the background."
-                            : (failed ? "A memory update failed after retries. It will retry after a future chat."
-                            : "Your personal context is stored on this device.");
+                            : ("failed".equals(savedStatus) || failed
+                            ? "A memory update failed after retries. It will retry after a future chat."
+                            : ("success".equals(savedStatus) ? "Memory updated successfully · stored on this device."
+                            : "Your personal context is stored on this device."));
                     runOnUiThread(() -> {
                         if (memoryScreenVisible && statusView != null && !destroyed) statusView.setText(message);
                     });
@@ -1189,6 +1192,7 @@ public final class MainActivity extends Activity {
                 .addTag("memory-extraction")
                 .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
                 .build();
+        getPreferences(MODE_PRIVATE).edit().putString("memory_status", "queued").apply();
         WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
                 "memory-extraction-" + targetConversation,
                 ExistingWorkPolicy.REPLACE,
