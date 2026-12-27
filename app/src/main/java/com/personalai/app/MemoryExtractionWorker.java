@@ -32,7 +32,7 @@ public final class MemoryExtractionWorker extends Worker {
         LocalEmbeddingEngine embeddings = new LocalEmbeddingEngine(context);
         try {
             if (!context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
-                    .getBoolean("auto_memory", true)) return Result.success();
+                    .getBoolean("auto_memory", true)) { setStatus("disabled"); return Result.success(); }
 
             ApiConfig config = null;
             for (ApiConfig item : db.providers()) {
