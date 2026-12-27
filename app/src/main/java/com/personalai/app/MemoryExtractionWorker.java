@@ -70,7 +70,7 @@ public final class MemoryExtractionWorker extends Worker {
                     "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
             boolean summarySaved = !summary.isEmpty() && db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
             if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()) {
-                try { db.setConversationEmbedding(conversationId, embeddings.embed(summary)); }
+                try { db.setConversationEmbeddingForSummary(conversationId, summary, embeddings.embed(summary)); }
                 catch (Exception ignored) { /* Summary remains available for keyword retrieval. */ }
             }
             JSONArray facts = extracted.optJSONArray("memories");
@@ -87,7 +87,7 @@ public final class MemoryExtractionWorker extends Worker {
                     if (db.saveMemory(category, content, conversationId) && semanticEnabled && embeddings.isInstalled()) {
                         try {
                             long memoryId = db.findMemoryId(content, conversationId);
-                            if (memoryId > 0) db.setMemoryEmbedding(memoryId, embeddings.embed(content));
+                            if (memoryId > 0) db.setMemoryEmbeddingForContent(memoryId, content, embeddings.embed(content));
                         } catch (Exception ignored) {
                             // Saved fact remains searchable with keyword retrieval.
                         }
