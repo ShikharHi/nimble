@@ -44,7 +44,7 @@ final class ContextBuilder {
             }
             if (i == history.size() - 1 && selected.isEmpty()) {
                 ChatMessage latest = new ChatMessage(item.role,
-                        TokenEstimator.limit(item.content, historyBudget));
+                        TokenEstimator.limitTail(item.content, historyBudget));
                 selected.add(latest);
             }
             break;
