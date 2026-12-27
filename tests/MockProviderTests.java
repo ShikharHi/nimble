@@ -27,6 +27,7 @@ public final class MockProviderTests {
             String baseUrl = "http://127.0.0.1:" + server.getAddress().getPort() + "/v1";
             testNonStreamingResponse(baseUrl);
             testSseStreaming(baseUrl);
+            testTruncatedStream(baseUrl);
             testRateLimit(baseUrl);
             System.out.println("Mock provider integration tests passed.");
         } finally {
@@ -55,6 +56,12 @@ public final class MockProviderTests {
         }
         if (stream) {
             exchange.sendResponseHeaders(200, 0);
+            if ("truncated".equals(model)) {
+                try (OutputStream out = exchange.getResponseBody()) {
+                    out.write("data: {\\"choices\\":[{\\"delta\\":{\\"content\\":\\"partial\\"}}]}\\n\\n".getBytes(StandardCharsets.UTF_8));
+                }
+                return;
+            }
             try (OutputStream out = exchange.getResponseBody()) {
                 out.write("data: {\"choices\":[{\"delta\":{\"content\":\"hello\"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
                 out.write("data: {\"choices\":[{\"delta\":{\"content\":\" world\"}}]}\n\n".getBytes(StandardCharsets.UTF_8));
@@ -82,6 +89,15 @@ public final class MockProviderTests {
         Capture capture = invoke(config(baseUrl, true),
                 new JSONArray().put(new JSONObject().put("role", "user").put("content", "hello")));
         check("hello world".equals(capture.text), "streaming deltas concatenated");
+    }
+
+    private static void testTruncatedStream(String baseUrl) throws Exception {
+        ApiConfig config = config(baseUrl, true);
+        config.model = "truncated";
+        Capture capture = invoke(config, new JSONArray().put(new JSONObject().put("role", "user").put("content", "hello")));
+        check("partial".equals(capture.text), "partial content retained before truncated EOF");
+        check(capture.error != null && capture.error.contains("before sending its completion marker"),
+                "truncated stream reported as failure");
     }
 
     private static void testRateLimit(String baseUrl) throws Exception {
