@@ -230,7 +230,7 @@ final class AppDb extends SQLiteOpenHelper {
         }
         return result;
     }
-    void saveMemory(String category, String content, String sourceId) {
+    boolean saveMemory(String category, String content, String sourceId) {
         if (content == null || content.trim().isEmpty()) return;
         String cleanContent = content.trim();
         if (cleanContent.length() > 500) cleanContent = cleanContent.substring(0, 500).trim();
@@ -245,7 +245,7 @@ final class AppDb extends SQLiteOpenHelper {
             }
             if (MemoryDeduplicator.isDuplicate(facts, cleanContent)) {
                 db.setTransactionSuccessful();
-                return;
+                return false;
             }
             ContentValues v = new ContentValues();
             v.put("category", cleanCategory);
@@ -254,6 +254,7 @@ final class AppDb extends SQLiteOpenHelper {
             v.put("updated_at", System.currentTimeMillis());
             db.insertOrThrow("memories", null, v);
             db.setTransactionSuccessful();
+            return true;
         } finally {
             db.endTransaction();
         }
