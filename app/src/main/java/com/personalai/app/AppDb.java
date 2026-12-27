@@ -397,6 +397,21 @@ final class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().update("memories", v, "id=?", new String[]{Long.toString(id)});
     }
     void deleteMemory(long id) { getWritableDatabase().delete("memories", "id=?", new String[]{Long.toString(id)}); }
+    void clearAllMemory() {
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            db.delete("memories", null, null);
+            ContentValues values = new ContentValues();
+            values.put("summary", "");
+            values.putNull("embedding");
+            db.update("conversations", values, null, null);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
     void clearMemories() { getWritableDatabase().delete("memories", null, null); }
     long findMemoryId(String content, String sourceId) {
         try (Cursor c = getReadableDatabase().query("memories", new String[]{"id"}, "content=? AND source_id=?",
