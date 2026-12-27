@@ -998,7 +998,8 @@ public final class MainActivity extends Activity {
 
     private void updateSendButton() {
         if (sendButton == null) return;
-        sendButton.setText(generating ? "Stop" : "Send");
+        sendButton.setText(generating ? "■" : "↑");
+        sendButton.setTextSize(21);
         sendButton.setBackground(round(generating ? Color.rgb(222, 130, 130) : ACCENT, 20));
     }
     private void scrollToBottom() {
