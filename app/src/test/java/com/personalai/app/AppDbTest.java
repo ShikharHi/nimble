@@ -225,4 +225,18 @@ public final class AppDbTest {
         db.setSummary(id, "Updated summary");
         assertEquals(1, db.conversationSummariesMissingEmbeddings().size());
     }
+
+    @Test public void clearAllMemoryRemovesFactsAndSummariesButKeepsChatMessages() {
+        String id = db.createConversation();
+        db.addMessage(id, "user", "Keep this chat history");
+        db.setSummary(id, "Old episodic summary");
+        db.saveMemory("Personal", "Lives in India", id);
+
+        db.clearAllMemory();
+
+        assertTrue(db.memories(null).isEmpty());
+        assertEquals("", db.summary(id));
+        assertEquals(1, db.messages(id, 10).size());
+        assertTrue(db.conversationSummariesMissingEmbeddings().isEmpty());
+    }
 }
