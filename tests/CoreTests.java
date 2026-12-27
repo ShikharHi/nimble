@@ -13,6 +13,7 @@ public final class CoreTests {
         streamingEvents();
         contextConstruction();
         memoryDeduplication();
+        tokenBudgeting();
         providerUrlPolicy();
         System.out.println("Core tests passed.");
     }
@@ -64,6 +65,26 @@ public final class CoreTests {
         check(!MemoryDeduplicator.isDuplicate(existing, "Project: garden redesign with native plants"), "new detail is retained");
         check(!MemoryDeduplicator.isDuplicate(existing, "Lives in Oslo"), "distinct fact");
         check(MemoryDeduplicator.isDuplicate(existing, "  "), "empty memory rejected");
+    }
+
+    private static void tokenBudgeting() throws Exception {
+        check(TokenEstimator.estimate("hello world") > 0, "token estimate");
+        String oversized = "a".repeat(3000) + " final question";
+        String tail = TokenEstimator.limitTail(oversized, 32);
+        check(tail.endsWith("final question"), "latest message tail preserved");
+        ApiConfig config = new ApiConfig();
+        config.systemPrompt = "Be helpful.";
+        config.contextWindow = 512;
+        config.maxTokens = 256;
+        List<ChatMessage> history = new ArrayList<>();
+        history.add(new ChatMessage("user", "old context ".repeat(300)));
+        history.add(new ChatMessage("assistant", "old answer ".repeat(300)));
+        history.add(new ChatMessage("user", "What did I say last week?"));
+        JSONArray built = ContextBuilder.build(config, "memory ".repeat(2000), "summary ".repeat(1000), history);
+        check("system".equals(built.getJSONObject(0).getString("role")), "system prompt retained");
+        check("What did I say last week?".equals(built.getJSONObject(built.length() - 1).getString("content")),
+                "latest user request retained");
+        check(built.length() <= 2, "older history trimmed when context is tight");
     }
 
     private static void providerUrlPolicy() {
