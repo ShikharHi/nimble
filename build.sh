@@ -48,7 +48,7 @@ find "$ROOT/build/retro" -type f -delete
   -Dretrolambda.outputDir="$ROOT/build/retro" \
   -Dretrolambda.classpath="$ROOT/build/classes:$ANDROID_JAR" -jar "$RETROLAMBDA"
 "$TOOLS/aapt" package -f -M "$ROOT/app/src/main/AndroidManifest.xml" -I "$ANDROID_JAR" \
-  --min-sdk-version 23 --target-sdk-version 28 --version-code 1 --version-name 1.0 \
+  --min-sdk-version 24 --target-sdk-version 28 --version-code 1 --version-name 1.0 \
   -F "$ROOT/build/resources.ap_"
 find "$ROOT/build/dex" -type f -delete
 "$JAVA" -cp "$DX" com.android.dx.command.Main --dex --output="$ROOT/build/dex/classes.dex" "$ROOT/build/retro"
