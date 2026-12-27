@@ -9,10 +9,21 @@ Requirements: JDK 8, Android SDK Platform 23 or newer, Android build tools (`aap
 ```sh
 ./tests/run.sh
 ./build.sh
-adb install -r build/app/outputs/flutter-apk/app-release.apk
+adb install -r build/outputs/apk/debug/app-debug.apk
 ```
 
-The build targets Android 6.0 / API 23 and supports Android 10+. The APK is signed with a locally generated development key (password `android`); generate a private release key before publishing to an app store. The shell build backports Java 8 lambdas for the bundled legacy dx path, then uses Android SDK APK packaging tools.
+The default build is a **debug** APK signed with a local debug key. It is not suitable for app-store publishing. To build a release APK, provide a private keystore and its credentials through environment variables:
+
+```sh
+BUILD_TYPE=release \
+RELEASE_KEYSTORE=/secure/path/release.jks \
+RELEASE_STORE_PASSWORD='…' \
+RELEASE_KEY_ALIAS='…' \
+RELEASE_KEY_PASSWORD='…' \
+./build.sh
+```
+
+The release build fails if any signing setting is missing or the keystore cannot be found. Keep the keystore and passwords out of the repository and source control. The release output is `build/outputs/apk/release/app-release.apk`. The shell build backports Java 8 lambdas for the bundled legacy dx path, then uses Android SDK APK packaging tools.
 
 ## Configure a model
 

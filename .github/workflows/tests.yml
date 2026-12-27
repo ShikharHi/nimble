@@ -20,5 +20,7 @@ jobs:
         with:
           distribution: temurin
           java-version: "17"
+      - name: Check build script syntax
+        run: sh -n build.sh
       - name: Run core and mock-provider tests
         run: sh tests/run.sh
