@@ -850,6 +850,8 @@ public final class MainActivity extends Activity {
                 .setMessage("This deletes saved facts and episodic conversation summaries. Chat messages remain in your conversations.")
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Clear", (dialog, which) -> {
+                    WorkManager.getInstance(getApplicationContext()).cancelAllWorkByTag("memory-extraction");
+                    getPreferences(MODE_PRIVATE).edit().putString("memory_status", "idle").apply();
                     db.clearAllMemory();
                     renderMemoryList();
                     toast("Personal memory cleared.");
