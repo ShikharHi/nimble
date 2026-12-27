@@ -102,14 +102,11 @@ final class OpenAiClient {
     }
 
     private HttpURLConnection open(ApiConfig config, JSONArray messages, boolean stream) throws Exception {
-        if (config.baseUrl == null || config.baseUrl.trim().isEmpty()) throw new IllegalArgumentException("Enter an API base URL.");
+        ProviderUrlPolicy.validate(config.baseUrl);
         if (config.model == null || config.model.trim().isEmpty()) throw new IllegalArgumentException("Enter a model ID.");
         String base = config.baseUrl.trim().replaceAll("/+$", "");
         String endpoint = base.endsWith("/chat/completions") ? base : base + "/chat/completions";
         URL url = new URL(endpoint);
-        if (!"https".equalsIgnoreCase(url.getProtocol()) && !"http".equalsIgnoreCase(url.getProtocol())) {
-            throw new IllegalArgumentException("The API URL must use HTTP or HTTPS.");
-        }
         HttpURLConnection connection = (HttpURLConnection) url.openConnection();
         connection.setRequestMethod("POST");
         int timeout = Math.max(5, Math.min(config.timeoutSeconds, 300)) * 1000;

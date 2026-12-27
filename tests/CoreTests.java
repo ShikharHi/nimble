@@ -13,6 +13,7 @@ public final class CoreTests {
         streamingEvents();
         contextConstruction();
         memoryDeduplication();
+        providerUrlPolicy();
         System.out.println("Core tests passed.");
     }
 
@@ -61,6 +62,25 @@ public final class CoreTests {
         check(MemoryDeduplicator.isDuplicate(existing, "concise answers"), "contained duplicate");
         check(!MemoryDeduplicator.isDuplicate(existing, "Lives in Oslo"), "distinct fact");
         check(MemoryDeduplicator.isDuplicate(existing, "  "), "empty memory rejected");
+    }
+
+    private static void providerUrlPolicy() {
+        ProviderUrlPolicy.validate("https://api.example.com/v1");
+        ProviderUrlPolicy.validate("http://localhost:11434/v1");
+        ProviderUrlPolicy.validate("http://127.0.0.1:8080/v1");
+        ProviderUrlPolicy.validate("http://192.168.1.20:11434/v1");
+        ProviderUrlPolicy.validate("http://10.0.0.5:8000/v1");
+        ProviderUrlPolicy.validate("http://172.20.1.2:8000/v1");
+        expectInvalid("http://api.example.com/v1");
+        expectInvalid("http://8.8.8.8/v1");
+        expectInvalid("ftp://localhost/v1");
+        expectInvalid("https://user:pass@example.com/v1");
+    }
+
+    private static void expectInvalid(String url) {
+        boolean rejected = false;
+        try { ProviderUrlPolicy.validate(url); } catch (IllegalArgumentException expected) { rejected = true; }
+        check(rejected, "unsafe URL rejected: " + url);
     }
 
     private static void check(boolean condition, String name) {
