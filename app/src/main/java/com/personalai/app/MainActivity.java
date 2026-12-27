@@ -982,6 +982,7 @@ public final class MainActivity extends Activity {
                     runOnUiThread(() -> {
                         if (destroyed) return;
                         statusView.setText("Local semantic memory ready");
+                        if (memoryScreenVisible) renderMemoryList();
                         toast("Local embedding model installed. Indexing saved memories…");
                     });
                     indexExistingMemories();
@@ -1036,6 +1037,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (!destroyed) {
                         statusView.setText("Semantic memory ready");
+                        if (memoryScreenVisible) renderMemoryList();
                         toast("Indexed " + count + " saved memories on this device.");
                     }
                 });
