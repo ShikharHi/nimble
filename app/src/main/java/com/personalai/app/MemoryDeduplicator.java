@@ -9,8 +9,14 @@ import java.util.Set;
 final class MemoryDeduplicator {
     static boolean isDuplicate(List<String> existingFacts, String candidate) {
         Set<String> candidateTokens = tokens(candidate);
-        if (candidateTokens.isEmpty()) return true;
         String normalized = normalize(candidate);
+        if (normalized.isEmpty()) return true;
+        if (candidateTokens.isEmpty()) {
+            for (String existingFact : existingFacts) {
+                if (existingFact != null && normalize(existingFact).equals(normalized)) return true;
+            }
+            return false;
+        }
         for (String existingFact : existingFacts) {
             if (existingFact == null || existingFact.trim().isEmpty()) continue;
             if (normalize(existingFact).equals(normalized)) return true;
