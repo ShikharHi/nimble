@@ -65,11 +65,22 @@ final class AppDb extends SQLiteOpenHelper {
 
     void addMessage(String conversationId, String role, String content) {
         SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            insertMessageAndUpdateConversation(db, conversationId, role, content);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
+    }
+
+    private void insertMessageAndUpdateConversation(SQLiteDatabase db, String conversationId, String role, String content) {
+        long now = System.currentTimeMillis();
         ContentValues values = new ContentValues();
         values.put("conversation_id", conversationId); values.put("role", role);
-        values.put("content", content); values.put("created_at", System.currentTimeMillis());
+        values.put("content", content); values.put("created_at", now);
         db.insertOrThrow("messages", null, values);
-        db.execSQL("UPDATE conversations SET updated_at=? WHERE id=?", new Object[]{System.currentTimeMillis(), conversationId});
+        db.execSQL("UPDATE conversations SET updated_at=? WHERE id=?", new Object[]{now, conversationId});
         if ("user".equals(role)) {
             try (Cursor c = db.rawQuery("SELECT COUNT(*) FROM messages WHERE conversation_id=? AND role='user'", new String[]{conversationId})) {
                 if (c.moveToFirst() && c.getInt(0) == 1) {
@@ -96,9 +107,15 @@ final class AppDb extends SQLiteOpenHelper {
 
     void replaceLastMessage(String conversationId, String role, String content) {
         SQLiteDatabase db = getWritableDatabase();
-        db.delete("messages", "id=(SELECT id FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1)",
-                new String[]{conversationId});
-        addMessage(conversationId, role, content);
+        db.beginTransaction();
+        try {
+            db.delete("messages", "id=(SELECT id FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT 1)",
+                    new String[]{conversationId});
+            insertMessageAndUpdateConversation(db, conversationId, role, content);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
+        }
     }
     void removeLastAssistant(String conversationId) {
         getWritableDatabase().delete("messages",
@@ -154,14 +171,21 @@ final class AppDb extends SQLiteOpenHelper {
         return result;
     }
     void saveMemory(String category, String content, String sourceId) {
-        ArrayList<String> facts = new ArrayList<>();
-        try (Cursor c = getReadableDatabase().rawQuery("SELECT id,content FROM memories", null)) {
-            while (c.moveToNext()) facts.add(c.getString(1));
+        SQLiteDatabase db = getWritableDatabase();
+        db.beginTransaction();
+        try {
+            ArrayList<String> facts = new ArrayList<>();
+            try (Cursor c = db.rawQuery("SELECT content FROM memories", null)) {
+                while (c.moveToNext()) facts.add(c.getString(0));
+            }
+            if (MemoryDeduplicator.isDuplicate(facts, content)) return;
+            ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content.trim());
+            v.put("source_id", sourceId == null ? "" : sourceId); v.put("updated_at", System.currentTimeMillis());
+            db.insertOrThrow("memories", null, v);
+            db.setTransactionSuccessful();
+        } finally {
+            db.endTransaction();
         }
-        if (MemoryDeduplicator.isDuplicate(facts, content)) return;
-        ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content.trim());
-        v.put("source_id", sourceId == null ? "" : sourceId); v.put("updated_at", System.currentTimeMillis());
-        getWritableDatabase().insertOrThrow("memories", null, v);
     }
     void updateMemory(long id, String category, String content) {
         ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content);
