@@ -1487,7 +1487,9 @@ public final class MainActivity extends Activity {
                 }
                 jsonBytes = bytes.toByteArray();
             }
-            JSONArray items = new JSONObject(new String(jsonBytes, java.nio.charset.StandardCharsets.UTF_8)).optJSONArray("memories");
+            JSONObject backup = new JSONObject(new String(jsonBytes, java.nio.charset.StandardCharsets.UTF_8));
+            if (backup.optInt("version", -1) != 1) throw new IllegalArgumentException("Unsupported memory backup version.");
+            JSONArray items = backup.optJSONArray("memories");
             if (items == null) throw new IllegalArgumentException("This file does not contain a memories array.");
             int imported = 0;
             for (int i = 0; i < Math.min(items.length(), 1000); i++) {
