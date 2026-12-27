@@ -9,6 +9,8 @@ import android.database.sqlite.SQLiteOpenHelper;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.UUID;
+import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 
 final class AppDb extends SQLiteOpenHelper {
     static final class Conversation {
@@ -20,9 +22,10 @@ final class AppDb extends SQLiteOpenHelper {
         long id;
         String category, content, sourceId;
         boolean pinned;
+        byte[] embedding;
     }
 
-    AppDb(Context context) { super(context, "personal_ai.db", null, 1); }
+    AppDb(Context context) { super(context, "personal_ai.db", null, 2); }
 
     @Override public void onConfigure(SQLiteDatabase db) { db.setForeignKeyConstraintsEnabled(true); }
 
@@ -30,12 +33,14 @@ final class AppDb extends SQLiteOpenHelper {
         db.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)");
         db.execSQL("CREATE INDEX messages_conversation_idx ON messages(conversation_id, id)");
-        db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
+        db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)");
         db.execSQL("CREATE INDEX memories_category_idx ON memories(category)");
         db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY, config_json TEXT NOT NULL)");
         db.execSQL("PRAGMA foreign_keys=ON");
     }
-    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {}
+    @Override public void onUpgrade(SQLiteDatabase db, int oldVersion, int newVersion) {
+        if (oldVersion < 2) db.execSQL("ALTER TABLE memories ADD COLUMN embedding BLOB");
+    }
 
     String createConversation() {
         String id = UUID.randomUUID().toString();
@@ -225,6 +230,8 @@ final class AppDb extends SQLiteOpenHelper {
                 m.content = c.getString(c.getColumnIndexOrThrow("content"));
                 m.sourceId = c.getString(c.getColumnIndexOrThrow("source_id"));
                 m.pinned = c.getInt(c.getColumnIndexOrThrow("pinned")) != 0;
+                int embeddingColumn = c.getColumnIndex("embedding");
+                if (embeddingColumn >= 0 && !c.isNull(embeddingColumn)) m.embedding = c.getBlob(embeddingColumn);
                 result.add(m);
             }
         }
@@ -270,23 +277,51 @@ final class AppDb extends SQLiteOpenHelper {
     }
     void deleteMemory(long id) { getWritableDatabase().delete("memories", "id=?", new String[]{Long.toString(id)}); }
     void clearMemories() { getWritableDatabase().delete("memories", null, null); }
-    String relevantMemories(String prompt) {
+    void setMemoryEmbedding(long memoryId, float[] vector) {
+        if (vector == null || vector.length == 0) return;
+        ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
+        for (float value : vector) bytes.putFloat(value);
+        ContentValues values = new ContentValues();
+        values.put("embedding", bytes.array());
+        getWritableDatabase().update("memories", values, "id=?", new String[]{Long.toString(memoryId)});
+    }
+
+    private static float cosineSimilarity(byte[] stored, float[] query) {
+        if (stored == null || query == null || stored.length != query.length * 4) return -1f;
+        ByteBuffer bytes = ByteBuffer.wrap(stored).order(ByteOrder.LITTLE_ENDIAN);
+        double dot = 0, leftNorm = 0, rightNorm = 0;
+        for (float value : query) {
+            float saved = bytes.getFloat();
+            dot += saved * value;
+            leftNorm += saved * saved;
+            rightNorm += value * value;
+        }
+        if (leftNorm == 0 || rightNorm == 0) return -1f;
+        return (float) (dot / (Math.sqrt(leftNorm) * Math.sqrt(rightNorm)));
+    }
+
+    String relevantMemories(String prompt) { return relevantMemories(prompt, null); }
+
+    String relevantMemories(String prompt, float[] queryEmbedding) {
         List<Memory> all = memories(null);
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         ArrayList<Memory> ranked = new ArrayList<>();
-        final java.util.HashMap<Long, Integer> scores = new java.util.HashMap<>();
+        final java.util.HashMap<Long, Float> scores = new java.util.HashMap<>();
         for (Memory memory : all) {
             java.util.Set<String> factTokens = MemoryDeduplicator.tokens(memory.content);
             int overlap = 0;
             for (String token : factTokens) if (queryTokens.contains(token)) overlap++;
-            if (memory.pinned || overlap > 0) {
+            float semantic = cosineSimilarity(memory.embedding, queryEmbedding);
+            boolean semanticMatch = semantic >= 0.28f;
+            if (memory.pinned || overlap > 0 || semanticMatch) {
                 ranked.add(memory);
-                scores.put(memory.id, (memory.pinned ? 1000 : 0) + overlap * 100
-                        + (int) (100.0 * overlap / Math.max(1, factTokens.size())));
+                float score = (memory.pinned ? 2000f : 0f) + overlap * 80f
+                        + (float) (80.0 * overlap / Math.max(1, factTokens.size()))
+                        + (semanticMatch ? Math.max(0f, semantic) * 1000f : 0f);
+                scores.put(memory.id, score);
             }
         }
-        java.util.Collections.sort(ranked, (left, right) ->
-                Integer.compare(scores.get(right.id), scores.get(left.id)));
+        java.util.Collections.sort(ranked, (left, right) -> Float.compare(scores.get(right.id), scores.get(left.id)));
         StringBuilder result = new StringBuilder();
         int included = 0;
         for (Memory memory : ranked) {
