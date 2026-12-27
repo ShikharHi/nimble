@@ -99,6 +99,13 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         if (listener != null) listener.onProgress(100);
     }
 
+    synchronized void uninstall() {
+        closeSession();
+        tokenizer = null;
+        modelFile.delete();
+        vocabFile.delete();
+    }
+
     private void downloadFile(String address, File destination, DownloadListener listener,
                               int startPercent, int percentSpan) throws Exception {
         HttpURLConnection connection = null;
