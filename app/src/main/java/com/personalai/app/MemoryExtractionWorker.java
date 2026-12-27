@@ -26,7 +26,7 @@ public final class MemoryExtractionWorker extends Worker {
         AppDb db = new AppDb(context);
         LocalEmbeddingEngine embeddings = new LocalEmbeddingEngine(context);
         try {
-            if (!context.getSharedPreferences("MainActivity_preferences", Context.MODE_PRIVATE)
+            if (!context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
                     .getBoolean("auto_memory", true)) return Result.success();
 
             ApiConfig config = null;
@@ -69,7 +69,7 @@ public final class MemoryExtractionWorker extends Worker {
             db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
 
             boolean semanticEnabled = context.getSharedPreferences(
-                    "MainActivity_preferences", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
+                    "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
             JSONArray facts = extracted.optJSONArray("memories");
             if (facts != null) {
                 for (int i = 0; i < Math.min(facts.length(), 8); i++) {
