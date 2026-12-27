@@ -674,7 +674,7 @@ public final class MainActivity extends Activity {
                         db.archive(item.id);
                         if (item.id.equals(conversationId)) {
                             conversationId = db.createConversation();
-                            refreshMessages();
+                            if (conversationScreenVisible) renderConversationList(); else refreshMessages();
                         } else {
                             showConversations();
                         }
@@ -687,7 +687,7 @@ public final class MainActivity extends Activity {
                                 boolean deletingCurrent = item.id.equals(conversationId);
                                 db.deleteConversation(item.id);
                                 if (deletingCurrent) conversationId = db.createConversation();
-                                refreshMessages();
+                                if (conversationScreenVisible) renderConversationList(); else refreshMessages();
                             }).show();
                     break;
                 case 4: exportConversation(item); break;
