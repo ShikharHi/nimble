@@ -68,7 +68,7 @@ public final class MemoryExtractionWorker extends Worker {
             if (summary.length() > 1200) summary = summary.substring(0, 1200);
             boolean semanticEnabled = context.getSharedPreferences(
                     "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
-            boolean summarySaved = db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
+            boolean summarySaved = !summary.isEmpty() && db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
             if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()) {
                 try { db.setConversationEmbedding(conversationId, embeddings.embed(summary)); }
                 catch (Exception ignored) { /* Summary remains available for keyword retrieval. */ }
@@ -95,7 +95,7 @@ public final class MemoryExtractionWorker extends Worker {
             }
             return Result.success();
         } catch (Exception error) {
-            return getRunAttemptCount() < 4 ? Result.retry() : Result.failure();
+            return getRunAttemptCount() < 8 ? Result.retry() : Result.failure();
         } finally {
             embeddings.close();
             db.close();
