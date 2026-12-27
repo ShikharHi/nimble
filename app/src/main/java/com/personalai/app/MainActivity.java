@@ -240,14 +240,15 @@ public final class MainActivity extends Activity {
                 Exception preparationError = null;
                 try {
                     String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
+                    String episodic = "";
                     if (memoryEnabled) {
                         String episodes = db.relevantConversationSummaries(lastUserText, queryEmbedding);
                         String pastMessages = db.searchMessagesAcrossConversations(lastUserText, targetConversation, 3);
-                        if (!episodes.isEmpty()) relevant += "\nRelevant previous conversation summaries:\n" + episodes;
-                        if (!pastMessages.isEmpty()) relevant += "\nRelevant messages from other conversations:\n" + pastMessages;
+                        episodic = episodes;
+                        if (!pastMessages.isEmpty()) episodic += (episodic.isEmpty() ? "" : "\n") + pastMessages;
                     }
                     String summary = memoryEnabled ? db.summary(targetConversation) : "";
-                    messages = ContextBuilder.build(config, relevant, summary, history);
+                    messages = ContextBuilder.build(config, relevant, episodic, summary, history);
                 } catch (Exception error) {
                     preparationError = error;
                 }
