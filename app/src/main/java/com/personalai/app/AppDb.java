@@ -294,7 +294,7 @@ final class AppDb extends SQLiteOpenHelper {
             String line = "- [" + memory.category + "] " + memory.content;
             int extra = line.length() + (result.length() == 0 ? 0 : 1);
             if (result.length() + extra > 2500) continue;
-            if (result.length() > 0) result.append("\\n");
+            if (result.length() > 0) result.append("\n");
             result.append(line);
             included++;
         }
