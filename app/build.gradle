@@ -44,6 +44,11 @@ android {
     }
 }
 
+configurations.configureEach {
+    // Prism4j and ONNX Runtime can otherwise bring two copies of JetBrains annotations.
+    exclude group: 'org.jetbrains', module: 'annotations-java5'
+}
+
 dependencies {
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
     implementation 'androidx.work:work-runtime:2.10.0'
