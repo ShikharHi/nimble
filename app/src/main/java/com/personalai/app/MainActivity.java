@@ -50,11 +50,11 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private static final int BG = Color.rgb(18, 20, 23);
-    private static final int SURFACE = Color.rgb(29, 32, 37);
-    private static final int TEXT = Color.rgb(238, 240, 244);
-    private static final int MUTED = Color.rgb(157, 164, 175);
-    private static final int ACCENT = Color.rgb(150, 203, 184);
+    private int BG = Color.rgb(18, 20, 23);
+    private int SURFACE = Color.rgb(29, 32, 37);
+    private int TEXT = Color.rgb(238, 240, 244);
+    private int MUTED = Color.rgb(157, 164, 175);
+    private int ACCENT = Color.rgb(150, 203, 184);
     private AppDb db;
     private SecretStore secrets;
     private OpenAiClient api;
@@ -74,15 +74,18 @@ public final class MainActivity extends Activity {
     private long generationToken;
     private StringBuilder draft = new StringBuilder();
     private boolean memoryScreenVisible;
+    private boolean settingsScreenVisible;
     private EditText memorySearchField;
     private LinearLayout memoryList;
     private String memoryCategoryFilter = "All";
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        loadTheme();
         getWindow().setStatusBarColor(BG);
         getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(0);
+        getWindow().getDecorView().setSystemUiVisibility(getPreferences(MODE_PRIVATE).getBoolean("light_theme", false)
+                ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
         db = new AppDb(this);
         secrets = new SecretStore(this);
         api = new OpenAiClient();
@@ -99,6 +102,23 @@ public final class MainActivity extends Activity {
         refreshMessages();
     }
 
+    private void loadTheme() {
+        boolean light = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
+        if (light) {
+            BG = Color.rgb(248, 249, 251);
+            SURFACE = Color.rgb(235, 238, 242);
+            TEXT = Color.rgb(28, 32, 38);
+            MUTED = Color.rgb(105, 113, 124);
+            ACCENT = Color.rgb(43, 116, 96);
+        } else {
+            BG = Color.rgb(18, 20, 23);
+            SURFACE = Color.rgb(29, 32, 37);
+            TEXT = Color.rgb(238, 240, 244);
+            MUTED = Color.rgb(157, 164, 175);
+            ACCENT = Color.rgb(150, 203, 184);
+        }
+    }
+
     private void buildChat() {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -113,7 +133,7 @@ public final class MainActivity extends Activity {
         top.addView(titleView, new LinearLayout.LayoutParams(0, dp(48), 1));
         top.addView(topButton("Chats", v -> showConversations()), wrap());
         top.addView(topButton("Memory", v -> showMemories()), wrap());
-        top.addView(topButton("Settings", v -> showProviders()), wrap());
+        top.addView(topButton("Settings", v -> showSettings()), wrap());
         root.addView(top);
 
         statusView = text("", 12, MUTED, false);
@@ -230,7 +250,8 @@ public final class MainActivity extends Activity {
         String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
         String summary = memoryEnabled ? db.summary(targetConversation) : "";
         JSONArray messages;
-        try { messages = ContextBuilder.build(config, relevant, summary, history); }
+        applyPersonalization(config);
+        try { messages = ContextBuilder.build(config, relevant, summary, history);
         catch (Exception e) { toast("Could not prepare the request: " + e.getMessage()); return; }
 
         final long requestToken = ++generationToken;
@@ -338,7 +359,7 @@ public final class MainActivity extends Activity {
         wrap.setPadding(0, dp(7), 0, dp(7));
 
         if (!userMessage) {
-            TextView label = text("PERSONAL AI", 10, ACCENT, true);
+            TextView label = text(getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI").toUpperCase(Locale.ROOT), 10, ACCENT, true);
             label.setLetterSpacing(0.08f);
             label.setPadding(0, 0, 0, dp(5));
             wrap.addView(label);
@@ -442,7 +463,7 @@ public final class MainActivity extends Activity {
         for (AppDb.Conversation c : db.conversations(true)) {
             if (c.id.equals(conversationId)) { titleView.setText(c.title); return; }
         }
-        titleView.setText("Personal AI");
+        titleView.setText(getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"));
     }
 
     private void showConversations() {
@@ -826,6 +847,91 @@ public final class MainActivity extends Activity {
         builder.show();
     }
 
+    private void showSettings() {
+        settingsScreenVisible = true;
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(16), dp(10), dp(16), dp(10));
+        setContentView(root);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        TextView back = text("‹", 32, TEXT, false);
+        back.setGravity(Gravity.CENTER);
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
+        back.setOnClickListener(v -> {
+            settingsScreenVisible = false;
+            buildChat();
+            refreshMessages();
+        });
+        header.addView(text("Settings", 23, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        root.addView(header);
+
+        ScrollView scroll = new ScrollView(this);
+        LinearLayout form = column();
+        form.addView(text("PERSONAL AI", 11, ACCENT, true));
+        EditText aiName = addField(form, "AI name", getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"), false);
+        EditText preferredName = addField(form, "What should the AI call you?", getPreferences(MODE_PRIVATE).getString("preferred_name", ""), false);
+        EditText personality = addField(form, "Personality and communication preferences",
+                getPreferences(MODE_PRIVATE).getString("personality", "Helpful, honest, warm, and conversational."), true);
+        CheckBox detailed = new CheckBox(this);
+        detailed.setText("Prefer detailed explanations");
+        detailed.setTextColor(TEXT);
+        detailed.setChecked(getPreferences(MODE_PRIVATE).getBoolean("detailed_responses", false));
+        form.addView(detailed);
+
+        CheckBox lightTheme = new CheckBox(this);
+        lightTheme.setText("Use light theme");
+        lightTheme.setTextColor(TEXT);
+        lightTheme.setChecked(getPreferences(MODE_PRIVATE).getBoolean("light_theme", false));
+        form.addView(lightTheme);
+
+        form.addView(text("MODEL PROVIDERS", 11, ACCENT, true));
+        Button providers = topButton("Manage API providers and models", v -> showProviders());
+        form.addView(providers, new LinearLayout.LayoutParams(-1, dp(48)));
+        form.addView(text("MEMORY", 11, ACCENT, true));
+        Button memory = topButton("Open personal memory", v -> showMemories());
+        form.addView(memory, new LinearLayout.LayoutParams(-1, dp(48)));
+        Button save = topButton("Save settings", v -> {
+            String name = aiName.getText().toString().trim();
+            if (name.isEmpty()) name = "Personal AI";
+            getPreferences(MODE_PRIVATE).edit()
+                    .putString("ai_name", name)
+                    .putString("preferred_name", preferredName.getText().toString().trim())
+                    .putString("personality", personality.getText().toString().trim())
+                    .putBoolean("detailed_responses", detailed.isChecked())
+                    .putBoolean("light_theme", lightTheme.isChecked())
+                    .apply();
+            loadTheme();
+            settingsScreenVisible = false;
+            buildChat();
+            refreshMessages();
+            toast("Settings saved.");
+        });
+        form.addView(save, new LinearLayout.LayoutParams(-1, dp(48)));
+        scroll.addView(form);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    private void applyPersonalization(ApiConfig config) {
+        String name = getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI").trim();
+        String preferredName = getPreferences(MODE_PRIVATE).getString("preferred_name", "").trim();
+        String personality = getPreferences(MODE_PRIVATE).getString("personality", "").trim();
+        boolean detailed = getPreferences(MODE_PRIVATE).getBoolean("detailed_responses", false);
+        StringBuilder prompt = new StringBuilder();
+        prompt.append("You are ").append(name.isEmpty() ? "Personal AI" : name).append(", the user's personal AI companion. ");
+        if (!preferredName.isEmpty()) prompt.append("Address the user as ").append(preferredName).append(" when natural. ");
+        if (!personality.isEmpty()) prompt.append("Personality and communication preferences: ").append(personality).append(" ");
+        prompt.append(detailed
+                ? "Prefer clear, step-by-step explanations when useful, without unnecessary repetition. "
+                : "Prefer concise, direct answers unless the user asks for detail. ");
+        if (config.systemPrompt != null && !config.systemPrompt.trim().isEmpty()) {
+            prompt.append("\n\nAdditional provider instructions:\n").append(config.systemPrompt.trim());
+        }
+        config.systemPrompt = prompt.toString();
+    }
+
     private void showProviders() {
         List<ApiConfig> providers = db.providers();
         ArrayList<String> names = new ArrayList<>();
@@ -1051,8 +1157,9 @@ public final class MainActivity extends Activity {
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     @Override public void onBackPressed() {
-        if (memoryScreenVisible) {
+        if (memoryScreenVisible || settingsScreenVisible) {
             memoryScreenVisible = false;
+            settingsScreenVisible = false;
             buildChat();
             refreshMessages();
             return;
