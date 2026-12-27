@@ -69,8 +69,7 @@ final class OpenAiClient {
                             }
                             pending.setLength(0);
                         } else if (line.startsWith("data:")) {
-                            if (pending.length() > 0) pending.append('
-');
+                            if (pending.length() > 0) pending.append('\n');
                             pending.append(line.substring(5).trim());
                         }
                     }
@@ -147,8 +146,7 @@ final class OpenAiClient {
             connection.setRequestProperty("Authorization", "Bearer " + config.token.trim());
         }
         if (config.headers != null) {
-            for (String header : config.headers.split("\\r?\
-")) {
+            for (String header : config.headers.split("\\r?\\n")) {
                 int colon = header.indexOf(':');
                 if (colon > 0) {
                     String name = header.substring(0, colon).trim();
@@ -207,8 +205,7 @@ final class OpenAiClient {
             case 429: hint = "Rate limit reached. Wait briefly and retry (HTTP 429)."; break;
             default: hint = "Provider returned HTTP " + status + ".";
         }
-        return body.isEmpty() ? hint : hint + "
-" + body;
+        return body.isEmpty() ? hint : hint + "\n" + body;
     }
 
     private String readableError(Exception e) {
@@ -223,8 +220,7 @@ final class OpenAiClient {
         StringBuilder text = new StringBuilder();
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String line;
-            while ((line = reader.readLine()) != null) text.append(line).append('
-');
+            while ((line = reader.readLine()) != null) text.append(line).append('\n');
         }
         return text.toString();
     }
