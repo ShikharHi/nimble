@@ -32,6 +32,9 @@ import androidx.work.ExistingWorkPolicy;
 import androidx.work.OneTimeWorkRequest;
 import androidx.work.WorkManager;
 
+import io.noties.markwon.Markwon;
+import io.noties.markwon.ext.tables.TablePlugin;
+
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -53,6 +56,7 @@ public final class MainActivity extends Activity {
     private SecretStore secrets;
     private OpenAiClient api;
     private LocalEmbeddingEngine embeddingEngine;
+    private Markwon markdown;
     private final ExecutorService background = Executors.newSingleThreadExecutor();
     private LinearLayout root, messageColumn;
     private ScrollView messageScroll;
@@ -80,6 +84,7 @@ public final class MainActivity extends Activity {
         secrets = new SecretStore(this);
         api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
+        markdown = Markwon.builder(this).usePlugin(TablePlugin.create(this)).build();
         activeProviderId = getPreferences(MODE_PRIVATE).getString("active_provider", "");
         List<AppDb.Conversation> chats = db.conversations(false);
         conversationId = chats.isEmpty() ? db.createConversation() : chats.get(0).id;
@@ -242,6 +247,7 @@ public final class MainActivity extends Activity {
                 if (responseDraft.length() > 0) {
                     long assistantMessageId = db.addMessage(targetConversation, "assistant", responseDraft.toString());
                     if (targetConversation.equals(conversationId)) {
+                        if (markdown != null) markdown.setMarkdown(live, responseDraft.toString());
                         attachMessageActions(live, "assistant", responseDraft.toString(), assistantMessageId);
                         statusView.setText("");
                         refreshTitle();
@@ -260,7 +266,8 @@ public final class MainActivity extends Activity {
                 long assistantMessageId = responseDraft.length() > 0
                         ? db.addMessage(targetConversation, "assistant", responseDraft.toString()) : -1L;
                 if (targetConversation.equals(conversationId)) {
-                    live.setText((responseDraft.length() == 0 ? "" : responseDraft + "\n\n") + "Request failed: " + message);
+                    if (responseDraft.length() > 0 && markdown != null) markdown.setMarkdown(live, responseDraft.toString());
+                    else live.setText((responseDraft.length() == 0 ? "" : responseDraft + "\n\n") + "Request failed: " + message);
                     statusView.setText("Request failed · tap the message for options");
                     attachMessageActions(live, "assistant", responseDraft.toString(), assistantMessageId);
                 }
@@ -324,7 +331,11 @@ public final class MainActivity extends Activity {
         body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
         body.setBackground(round("assistant".equals(role) ? SURFACE : Color.rgb(40, 49, 48), 16));
         body.setPadding(dp(13), dp(12), dp(13), dp(12));
-        body.setText(content.isEmpty() ? " " : content);
+        if ("assistant".equals(role) && markdown != null && !content.isEmpty()) {
+            markdown.setMarkdown(body, content);
+        } else {
+            body.setText(content.isEmpty() ? " " : content);
+        }
         wrap.addView(body, new LinearLayout.LayoutParams(-1, -2));
         TextView time = text(android.text.format.DateFormat.format("h:mm a", timestamp).toString(), 10, MUTED, false);
         time.setGravity("assistant".equals(role) ? Gravity.END : Gravity.START);
