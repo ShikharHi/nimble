@@ -168,6 +168,7 @@ public final class AppDbTest {
         android.database.sqlite.SQLiteDatabase legacy = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
                 context.getDatabasePath("personal_ai.db"), null);
         legacy.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
+        legacy.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)");
         legacy.setVersion(1);
         legacy.close();
 
@@ -177,5 +178,28 @@ public final class AppDbTest {
             while (cursor.moveToNext()) if ("embedding".equals(cursor.getString(1))) found = true;
             assertTrue(found);
         }
+    }
+
+    @Test public void semanticEpisodicRecallFindsPastConversationSummary() {
+        String past = db.createConversation();
+        db.setSummary(past, "The user decided to build a private Android AI companion for personal projects.");
+        db.setConversationEmbedding(past, new float[]{1f, 0f, 0f});
+
+        String retrieved = db.relevantConversationSummaries(
+                "Tell me about my mobile assistant idea", new float[]{0.98f, 0.02f, 0f});
+
+        assertTrue(retrieved.contains("private Android AI companion"));
+    }
+
+    @Test public void globalMessageRecallExcludesTheCurrentConversation() {
+        String past = db.createConversation();
+        db.addMessage(past, "user", "I am building a local Android application with semantic search.");
+        String current = db.createConversation();
+        db.addMessage(current, "user", "What did I tell you earlier?");
+
+        String retrieved = db.searchMessagesAcrossConversations("Android semantic search", current, 3);
+
+        assertTrue(retrieved.contains("local Android application"));
+        assertFalse(retrieved.contains("What did I tell you earlier"));
     }
 }
