@@ -91,6 +91,13 @@ class ComposeMainActivity : ComponentActivity() {
     private var conversationTitle by mutableStateOf("New conversation")
     private var messages = mutableStateListOf<UiMessage>()
     private var chats by mutableStateOf(emptyList<AppDb.Conversation>())
+    private var providerConfigs by mutableStateOf(emptyList<ApiConfig>())
+    private var activeProviderId by mutableStateOf("")
+    private var memoryItems by mutableStateOf(emptyList<AppDb.Memory>())
+    private var memoryRecallEnabled by mutableStateOf(true)
+    private var automaticMemoryEnabled by mutableStateOf(true)
+    private var semanticMemoryEnabled by mutableStateOf(false)
+    private var embeddingModelInstalled by mutableStateOf(false)
     private var lightTheme by mutableStateOf(false)
     private var drawerOpen by mutableStateOf(false)
     private var isPreparing by mutableStateOf(false)
@@ -130,6 +137,8 @@ class ComposeMainActivity : ComponentActivity() {
                 }
             }
         )
+        refreshProviderState()
+        refreshMemoryState()
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
         chatController = ChatController(
@@ -190,6 +199,15 @@ class ComposeMainActivity : ComponentActivity() {
                     title = pageTitle(),
                     modelSummary = activeProviderSummary(),
                     chats = chats,
+                    providers = providerConfigs,
+                    activeProviderId = activeProviderId,
+                    memoryItems = memoryItems,
+                    memoryRecallEnabled = memoryRecallEnabled,
+                    automaticMemoryEnabled = automaticMemoryEnabled,
+                    semanticMemoryEnabled = semanticMemoryEnabled,
+                    embeddingModelInstalled = embeddingModelInstalled,
+                    memoryStatus = memoryStatus,
+                    modelDownloadProgress = modelDownloadProgress,
                     conversationId = conversationId,
                     messages = messages,
                     isPreparing = isPreparing,
@@ -201,12 +219,12 @@ class ComposeMainActivity : ComponentActivity() {
                     drawerOpen = drawerOpen,
                     lightTheme = lightTheme,
                     onDrawerChange = { drawerOpen = it },
-                    onPageChange = { page = it; drawerOpen = false; refreshChats() },
+                    onPageChange = { page = it; drawerOpen = false; refreshChats(); if (it == AppPage.Providers) refreshProviderState(); if (it == AppPage.Memory) { refreshMemoryState(); refreshMemoryStatus() } },
                     onNewChat = { createNewChat() },
                     onOpenConversation = { openConversation(it) },
                     onSend = { sendMessage(it) },
                     onStop = { stopGeneration() },
-                    onOpenProviders = { page = AppPage.Providers; drawerOpen = false; providerRevision++ },
+                    onOpenProviders = { page = AppPage.Providers; drawerOpen = false; refreshProviderState() },
                     onSaveSettings = { assistantName, preferredName, personality, detailed, light ->
                         preferences.shared().edit()
                             .putString("ai_name", assistantName)
@@ -221,15 +239,15 @@ class ComposeMainActivity : ComponentActivity() {
                     onEditProvider = { openProviderEditor(it) },
                     onActivateProvider = { config ->
                         providerRepository.setActiveId(config.id)
-                        providerRevision++
+                        refreshProviderState()
                         toast("Using " + config.name)
                     },
                     onTestProvider = { testProvider(it) },
                     onDeleteProvider = { providerToDelete = it },
                     onAddMemory = { memoryToEdit = null; memoryEditorOpen = true },
                     onEditMemory = { memoryToEdit = it; memoryEditorOpen = true },
-                    onPinMemory = { memory -> db.toggleMemoryPin(memory.id, !memory.pinned); memoryRevision++ },
-                    onDeleteMemory = { memory -> db.deleteMemory(memory.id); memoryRevision++ },
+                    onPinMemory = { memory -> db.toggleMemoryPin(memory.id, !memory.pinned); refreshMemoryState() },
+                    onDeleteMemory = { memory -> db.deleteMemory(memory.id); refreshMemoryState() },
                     onSaveMemory = { category, content, target ->
                         saveMemory(category, content, target)
                     },
@@ -237,7 +255,7 @@ class ComposeMainActivity : ComponentActivity() {
                     onAutomaticSaveChange = { memoryManager.setAutomaticSaveEnabled(it) },
                     onSemanticChange = { enabled -> setSemanticMemory(enabled) },
                     onInstallModel = { installEmbeddingModel() },
-                    onRemoveModel = { memoryManager.removeModel(); memoryRevision++; toast("Local model removed. Keyword recall remains available.") },
+                    onRemoveModel = { memoryManager.removeModel(); refreshMemoryState(); toast("Local model removed. Keyword recall remains available.") },
                     onExportMemory = { memoryBackup.exportMemories() },
                     onImportMemory = { memoryBackup.importMemories() },
                     onClearMemory = { clearMemoryConfirm = true },
@@ -245,7 +263,34 @@ class ComposeMainActivity : ComponentActivity() {
                     onSearchResult = { result -> openConversation(result.conversationId) },
                     onRefreshMemoryStatus = { refreshMemoryStatus() },
                     providerRevision = providerRevision,
-                    memoryRevision = memoryRevision
+                    memoryRevision = memoryRevision,
+                    providerDraft = providerDraft,
+                    onDismissProvider = { providerDraft = null },
+                    onSaveProvider = { saveProvider(it) },
+                    onTestProviderDraft = { testProvider(it) },
+                    providerToDelete = providerToDelete,
+                    onDismissDeleteProvider = { providerToDelete = null },
+                    onConfirmDeleteProvider = {
+                        providerToDelete?.let { providerRepository.delete(it.id) }
+                        providerToDelete = null
+                        refreshProviderState()
+                    },
+                    memoryEditorOpen = memoryEditorOpen,
+                    memoryToEdit = memoryToEdit,
+                    onDismissMemoryEditor = { memoryEditorOpen = false },
+                    onSaveMemoryEditor = { category, content -> saveMemory(category, content, "") },
+                    clearMemoryConfirm = clearMemoryConfirm,
+                    onDismissClearMemory = { clearMemoryConfirm = false },
+                    onConfirmClearMemory = {
+                        memoryManager.clearAll()
+                        clearMemoryConfirm = false
+                        refreshMemoryState()
+                        memoryStatus = "Your personal memory is empty."
+                    },
+                    semanticSuggestionOpen = semanticSuggestionOpen,
+                    semanticSuggestionMessage = semanticSuggestionMessage,
+                    onDismissSemanticSuggestion = { semanticSuggestionOpen = false; chatController.dismissSemanticMemorySuggestion() },
+                    onAcceptSemanticSuggestion = { semanticSuggestionOpen = false; installEmbeddingModel() }
                 )
             }
         }
@@ -264,6 +309,23 @@ class ComposeMainActivity : ComponentActivity() {
         val id = providerRepository.activeId()
         val active = providerRepository.all().firstOrNull { it.id == id }
         return if (active == null) "No model connected" else active.name + " · " + (active.model ?: "")
+    }
+
+    private fun refreshProviderState() {
+        if (!::providerRepository.isInitialized) return
+        providerConfigs = providerRepository.all()
+        activeProviderId = providerRepository.activeId()
+        providerRevision++
+    }
+
+    private fun refreshMemoryState() {
+        if (!::db.isInitialized || !::memoryManager.isInitialized) return
+        memoryItems = db.memories(null)
+        memoryRecallEnabled = preferences.getBoolean("memory_enabled", true)
+        automaticMemoryEnabled = memoryManager.isAutomaticSaveEnabled()
+        semanticMemoryEnabled = memoryManager.isSemanticRetrievalEnabled()
+        embeddingModelInstalled = memoryManager.isModelInstalled()
+        memoryRevision++
     }
 
     private fun refreshChats() {
@@ -375,7 +437,7 @@ class ComposeMainActivity : ComponentActivity() {
                 providerRepository.setActiveId(config.id)
             }
             providerDraft = null
-            providerRevision++
+            refreshProviderState()
             toast("Provider saved securely.")
         } catch (error: Exception) {
             toast("Could not save provider: " + (error.message ?: "unknown error"))
@@ -430,7 +492,7 @@ class ComposeMainActivity : ComponentActivity() {
     private fun setSemanticMemory(enabled: Boolean) {
         if (!enabled) {
             memoryManager.setSemanticRetrievalEnabled(false)
-            memoryRevision++
+            refreshMemoryState()
             return
         }
         if (!memoryManager.isModelInstalled()) {
@@ -439,6 +501,7 @@ class ComposeMainActivity : ComponentActivity() {
             return
         }
         memoryManager.setSemanticRetrievalEnabled(true)
+        refreshMemoryState()
         memoryManager.indexExistingAsync(background) { count ->
             runOnUiThread {
                 memoryStatus = "Semantic memory ready"
@@ -453,13 +516,13 @@ class ComposeMainActivity : ComponentActivity() {
         memoryStatus = "Preparing local embedding model…"
         memoryManager.downloadAndIndex(background, object : MemoryManager.ModelListener {
             override fun onProgress(percent: Int) {
-                runOnUiThread { if (!isDestroyed) modelDownloadProgress = percent }
+                runOnUiThread { if (!isDestroyed) { modelDownloadProgress = percent; memoryStatus = "Downloading local model · " + percent + "%" } }
             }
             override fun onInstalled() {
                 runOnUiThread {
                     if (isDestroyed) return@runOnUiThread
                     memoryStatus = "Model installed · indexing saved memories…"
-                    memoryRevision++
+                    refreshMemoryState()
                 }
             }
             override fun onIndexed(count: Int) {
@@ -467,7 +530,7 @@ class ComposeMainActivity : ComponentActivity() {
                     if (isDestroyed) return@runOnUiThread
                     modelDownloadProgress = -1
                     memoryStatus = "Semantic memory ready"
-                    memoryRevision++
+                    refreshMemoryState()
                     toast("Indexed " + count + " saved memories.")
                 }
             }
@@ -499,7 +562,7 @@ class ComposeMainActivity : ComponentActivity() {
                 db.deleteConversation(item.id)
                 if (item.id == conversationId) createReplacementChat()
             }
-            "rename" -> db.rename(item.id, item.title ?: "New conversation")
+            else -> if (action.startsWith("rename:")) db.rename(item.id, action.removePrefix("rename:"))
         }
         refreshChats()
     }
@@ -535,7 +598,7 @@ private fun PersonalAiComposeTheme(lightTheme: Boolean, content: @Composable () 
     val scheme = if (lightTheme) lightColorScheme(
         primary = Color(0xFF445DAB), onPrimary = Color.White,
         background = Color(0xFFF7F8FA), surface = Color(0xFFFFFFFF),
-        surfaceVariant = Color(0xFFEDEF F4).copy(red = 0.92f),
+        surfaceVariant = Color(0xFFEDEFF4),
         onBackground = Color(0xFF171A20), onSurface = Color(0xFF171A20),
         onSurfaceVariant = Color(0xFF616A78), outline = Color(0xFFE0E3E8)
     ) else darkColorScheme(
