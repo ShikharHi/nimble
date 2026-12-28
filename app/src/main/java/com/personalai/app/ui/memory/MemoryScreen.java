@@ -154,7 +154,7 @@ public final class MemoryScreen {
                 new LinearLayout.LayoutParams(0, dp(38), 1));
         dataActions.addView(action("Clear all", listener::onClearAll, dangerColor),
                 new LinearLayout.LayoutParams(0, dp(38), 1));
-        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(40));
+        LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(44));
         actionsParams.topMargin = dp(6);
         controls.addView(dataActions, actionsParams);
 
@@ -241,6 +241,7 @@ public final class MemoryScreen {
     private TextView action(String label, Runnable callback, int color) {
         TextView view = text(label, 11, color, true);
         view.setGravity(Gravity.CENTER);
+        view.setMinHeight(dp(44));
         view.setBackground(ripple());
         view.setOnClickListener(v -> callback.run());
         return view;
