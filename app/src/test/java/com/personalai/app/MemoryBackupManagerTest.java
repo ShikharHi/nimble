@@ -106,4 +106,33 @@ public final class MemoryBackupManagerTest {
         }
         assertFalse(database.memories(null).size() > 0);
     }
+    @Test public void exportRejectsMoreThanOneThousandMemories() throws Exception {
+        for (int i = 0; i <= MemoryBackupManager.MAX_IMPORT_ITEMS; i++) {
+            assertTrue(database.saveMemory("Other", "Export fact " + i, ""));
+        }
+        try {
+            MemoryBackupManager.write(database, new ByteArrayOutputStream());
+            fail("Expected export item-count validation");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("1000"));
+        }
+    }
+
+    @Test public void exportRejectsPayloadsLargerThanImportLimit() throws Exception {
+        String largeFact = repeat("large memory payload ", 120000);
+        assertTrue(database.saveMemory("Other", largeFact, ""));
+        try {
+            MemoryBackupManager.write(database, new ByteArrayOutputStream());
+            fail("Expected export size validation");
+        } catch (IllegalArgumentException expected) {
+            assertTrue(expected.getMessage().contains("2 MB"));
+        }
+    }
+
+    private String repeat(String value, int count) {
+        StringBuilder result = new StringBuilder(value.length() * count);
+        for (int i = 0; i < count; i++) result.append(value);
+        return result.toString();
+    }
+
 }
