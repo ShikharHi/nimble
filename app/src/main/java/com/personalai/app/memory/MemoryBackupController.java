@@ -60,25 +60,46 @@ public final class MemoryBackupController {
     }
 
     private void write(Uri uri) {
-        try (OutputStream output = activity.getContentResolver().openOutputStream(uri)) {
-            if (output == null) throw new IllegalStateException("Could not open the selected file.");
-            int count = MemoryBackupManager.write(database, output);
-            listener.onMessage("Exported " + count + " memories.");
-        } catch (Exception error) {
-            listener.onMessage("Memory export failed: " + readable(error));
-        }
+        executeIo(() -> {
+            try (OutputStream output = activity.getContentResolver().openOutputStream(uri)) {
+                if (output == null) throw new IllegalStateException("Could not open the selected file.");
+                int count = MemoryBackupManager.write(database, output);
+                postMessage("Exported " + count + " memories.");
+            } catch (Exception error) {
+                postMessage("Memory export failed: " + readable(error));
+            }
+        });
     }
 
     private void read(Uri uri) {
-        try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IllegalStateException("Could not open the selected file.");
-            int imported = MemoryBackupManager.read(database, input,
-                    (memoryId, content) -> memoryManager.queueEmbedding(backgroundExecutor, memoryId, content));
-            listener.onImportCompleted(imported);
-            listener.onMessage("Imported " + imported + " new memories.");
-        } catch (Exception error) {
-            listener.onMessage("Memory import failed: " + readable(error));
+        executeIo(() -> {
+            try (InputStream input = activity.getContentResolver().openInputStream(uri)) {
+                if (input == null) throw new IllegalStateException("Could not open the selected file.");
+                int imported = MemoryBackupManager.read(database, input,
+                        (memoryId, content) -> memoryManager.queueEmbedding(backgroundExecutor, memoryId, content));
+                activity.runOnUiThread(() -> {
+                    if (activity.isFinishing() || activity.isDestroyed()) return;
+                    listener.onImportCompleted(imported);
+                    listener.onMessage("Imported " + imported + " new memories.");
+                });
+            } catch (Exception error) {
+                postMessage("Memory import failed: " + readable(error));
+            }
+        });
+    }
+
+    private void executeIo(Runnable work) {
+        try {
+            backgroundExecutor.execute(work);
+        } catch (java.util.concurrent.RejectedExecutionException error) {
+            postMessage("Could not start memory backup operation.");
         }
+    }
+
+    private void postMessage(String message) {
+        activity.runOnUiThread(() -> {
+            if (!activity.isFinishing() && !activity.isDestroyed()) listener.onMessage(message);
+        });
     }
 
     private String readable(Exception error) {
