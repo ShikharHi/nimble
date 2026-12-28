@@ -165,7 +165,11 @@ class ComposeMainActivity : ComponentActivity() {
         )
         refreshProviderState()
         refreshMemoryState()
-        agentBackend = AgentBackend(this, db, ToolApproval { call -> requestToolApproval(call) })
+        agentBackend = AgentBackend(this, db, ToolApproval { call -> requestToolApproval(call) }) { query ->
+            if (memoryManager.isSemanticRetrievalEnabled() && embeddingEngine.isInstalled()) {
+                runCatching { embeddingEngine.embed(query) }.getOrNull()
+            } else null
+        }
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
         refreshChats()
