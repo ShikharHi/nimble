@@ -100,6 +100,8 @@ public final class ChatControllerTest {
         controller.generate(config, conversationId);
 
         assertTrue(controller.isPreparing());
+        assertTrue(controller.isPreparingForConversation(conversationId));
+        assertFalse(controller.isPreparingForConversation("another-chat"));
         assertTrue(controller.isPreparingForOtherConversation("another-chat"));
         assertEquals(1, queued.size());
 
@@ -109,6 +111,31 @@ public final class ChatControllerTest {
 
         assertFalse(controller.isGenerating());
         assertEquals(null, listener.toast);
+    }
+
+    @Test public void stopCancelsContextPreparation() {
+        controller.close();
+        List<Runnable> queued = new ArrayList<>();
+        listener = new CapturingListener();
+        Executor queuedExecutor = queued::add;
+        controller = new ChatController(database, new OpenAiClient(), embeddings,
+                new AppPreferences(RuntimeEnvironment.getApplication()),
+                queuedExecutor, Runnable::run, listener);
+        ApiConfig config = provider();
+        config.token = "test-token";
+        String conversationId = database.createConversation();
+        database.addMessage(conversationId, "user", "Hello");
+
+        controller.generate(config, conversationId);
+        assertTrue(controller.isPreparing());
+
+        controller.stop();
+
+        assertFalse(controller.isPreparing());
+        assertFalse(controller.isGenerating());
+        assertEquals("Preparation stopped", listener.status);
+        queued.get(0).run();
+        assertFalse(controller.isGenerating());
     }
 
     private ApiConfig provider() {
@@ -122,9 +149,10 @@ public final class ChatControllerTest {
 
     private static final class CapturingListener implements ChatController.Listener {
         String toast;
+        String status;
         @Override public boolean isConversationVisible(String id) { return true; }
         @Override public void onStateChanged(boolean preparing, boolean generating) {}
-        @Override public void onStatus(String status) {}
+        @Override public void onStatus(String status) { this.status = status; }
         @Override public void onToast(String message) { toast = message; }
         @Override public void onSemanticMemorySuggestion(String lastUserMessage) {}
         @Override public void onAssistantStarted() {}
