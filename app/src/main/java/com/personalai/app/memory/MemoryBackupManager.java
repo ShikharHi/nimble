@@ -32,8 +32,15 @@ public final class MemoryBackupManager {
                     .put("source_id", memory.sourceId == null ? "" : memory.sourceId)
                     .put("pinned", memory.pinned));
         }
+        if (items.length() > MAX_IMPORT_ITEMS) {
+            throw new IllegalArgumentException("Memory backup contains too many items (1000 maximum).");
+        }
         JSONObject export = new JSONObject().put("version", FORMAT_VERSION).put("memories", items);
-        output.write(export.toString(2).getBytes(StandardCharsets.UTF_8));
+        byte[] bytes = export.toString(2).getBytes(StandardCharsets.UTF_8);
+        if (bytes.length > MAX_IMPORT_BYTES) {
+            throw new IllegalArgumentException("Memory backup is too large (2 MB maximum).");
+        }
+        output.write(bytes);
         output.flush();
         return items.length();
     }
