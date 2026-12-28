@@ -1,4 +1,4 @@
-name: Publish eighth Android app architecture preview
+name: Publish ninth Android complete architecture preview
 
 on:
   workflow_run:
@@ -14,7 +14,7 @@ jobs:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.head_branch == 'main' &&
-          startsWith(github.event.workflow_run.head_commit.message, 'Release Personal AI Android v0.1.0-preview.8') }}
+          startsWith(github.event.workflow_run.head_commit.message, 'Release Personal AI Android v0.1.0-preview.9') }}
     runs-on: ubuntu-latest
     steps:
       - name: Download APKs from the successful test run
@@ -105,7 +105,7 @@ jobs:
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           for apk in release-assets/Personal-AI-Android-*-debug.apk; do
             badging="$("$build_tools/aapt" dump badging "$apk" | sed -n '1p')"
-            grep -q "package: name='com.personalai.app' versionCode='8' versionName='0.1.0-preview.8'" <<< "$badging"
+            grep -q "package: name='com.personalai.app' versionCode='9' versionName='0.1.0-preview.9'" <<< "$badging"
             entries="$(unzip -Z1 "$apk")"
             duplicates="$(sort <<< "$entries" | uniq -d)"
             if [ -n "$duplicates" ]; then
@@ -132,9 +132,9 @@ jobs:
           armv7_size="$(du -h Personal-AI-Android-armeabi-v7a-debug.apk | cut -f1)"
           universal_size="$(du -h Personal-AI-Android-universal-debug.apk | cut -f1)"
           cat > RELEASE_NOTES.md <<EOF
-          ## Personal AI Android — Preview 8
+          ## Personal AI Android — Preview 9
 
-          This preview extracts the navigation drawer, chat message adapter, conversation list, provider list, settings screen, reusable controls, and memory screen into focused UI components. It centralizes light/dark palettes and adds responsive Robolectric regression coverage while preserving local SQLite data, provider profiles, encrypted API tokens, chat generation, and optional on-device memory embeddings.
+          This preview completes a second architecture pass: chat generation and message interactions are owned by ChatController/ChatSessionController; provider profiles and Keystore tokens by ProviderRepository; memory background work and local embeddings by MemoryManager; memory import/export by bounded versioned backup controllers; and conversations/search, settings, and provider interactions by dedicated screen controllers. MainActivity now coordinates lifecycle and top-level navigation. Existing SQLite schema/data and the legacy preference file are preserved. The optional local embedding model remains a user-consented download and is not bundled.
 
           ### Downloads
           - **Universal APK** (${universal_size}): supports ARM64 and ARMv7; includes native libraries for both ABIs.
@@ -152,9 +152,9 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-preview.8
+          tag_name: v0.1.0-preview.9
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Personal AI Android v0.1.0 Preview 8 — Modular mobile UI
+          name: Personal AI Android v0.1.0 Preview 9 — Complete app architecture
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
