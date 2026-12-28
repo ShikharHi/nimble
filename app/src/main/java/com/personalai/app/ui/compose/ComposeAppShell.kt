@@ -307,13 +307,19 @@ internal fun ChatPage(
     modifier: Modifier = Modifier
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
+    var skipNextAutoScroll by remember { mutableStateOf(false) }
     LaunchedEffect(messages.size, streamText, scrollTargetMessageId) {
         if (scrollTargetMessageId > 0L) {
             val index = messages.indexOfFirst { it.id == scrollTargetMessageId }
             if (index >= 0) {
+                skipNextAutoScroll = true
                 listState.animateScrollToItem(index)
                 onSearchTargetConsumed()
+            } else {
+                onSearchTargetConsumed()
             }
+        } else if (skipNextAutoScroll) {
+            skipNextAutoScroll = false
         } else if (messages.isNotEmpty() || isStreaming) {
             listState.animateScrollToItem((messages.size + if (isStreaming) 1 else 0).coerceAtLeast(0))
         }
