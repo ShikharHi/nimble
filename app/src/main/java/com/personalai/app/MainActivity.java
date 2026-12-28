@@ -39,7 +39,7 @@ import com.personalai.app.chat.ChatController;
 import com.personalai.app.ui.providers.ProviderScreenController;
 import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
-import com.personalai.app.ui.conversations.ConversationsScreen;
+import com.personalai.app.ui.conversations.ConversationScreenController;
 import com.personalai.app.ui.settings.SettingsScreen;
 import com.personalai.app.ui.memory.MemoryListView;
 import com.personalai.app.ui.memory.MemoryScreen;
@@ -97,7 +97,7 @@ public final class MainActivity extends Activity {
     private volatile boolean destroyed;
     private boolean memoryScreenVisible;
     private boolean conversationScreenVisible;
-    private ConversationsScreen conversationsScreen;
+    private ConversationScreenController conversationScreenController;
     private String conversationFilter = "All";
     private boolean settingsScreenVisible;
     private boolean providerScreenVisible;
@@ -443,15 +443,20 @@ public final class MainActivity extends Activity {
         memoryScreenVisible = false;
         settingsScreenVisible = false;
         providerScreenVisible = false;
-        conversationsScreen = new ConversationsScreen(this, BG, SURFACE, SURFACE_HIGH, BORDER,
-                TEXT, MUTED, ACCENT, conversationFilter,
-                () -> db.conversations(true), new ConversationsScreen.Listener() {
+        conversationScreenController = new ConversationScreenController(this, db,
+                BG, SURFACE, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
+                new ConversationScreenController.Listener() {
                     @Override public void onBack() {
                         conversationScreenVisible = false;
                         buildChat();
                         refreshMessages();
                     }
                     @Override public void onNewChat() {
+                        if (chatController != null
+                                && (chatController.isGenerating() || chatController.isPreparing())) {
+                            toast("Finish the current response before starting a new chat.");
+                            return;
+                        }
                         conversationId = db.createConversation();
                         conversationScreenVisible = false;
                         buildChat();
@@ -459,100 +464,40 @@ public final class MainActivity extends Activity {
                     }
                     @Override public void onMemory() { showMemories(); }
                     @Override public void onSettings() { showSettings(); }
-                    @Override public void onSearchAllMessages() { showGlobalSearch(); }
-                    @Override public void onFilterChanged(String filter) { conversationFilter = filter; }
-                    @Override public void onSelectConversation(AppDb.Conversation item) {
-                        if (item.archived) db.unarchive(item.id);
-                        conversationId = item.id;
+                    @Override public void onSelectConversation(String id) {
+                        conversationId = id;
                         conversationScreenVisible = false;
                         buildChat();
                         refreshMessages();
                     }
-                    @Override public void onConversationLongPress(AppDb.Conversation item) {
-                        showConversationActions(item);
+                    @Override public void onCancelGeneration(String id) {
+                        cancelGenerationForConversation(id);
                     }
+                    @Override public void onCurrentConversationRemoved() {
+                        conversationId = db.createConversation();
+                        conversationScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                    }
+                    @Override public void onToast(String message) { toast(message); }
                 });
-        root = (LinearLayout) conversationsScreen.view();
+        root = (LinearLayout) conversationScreenController.show(conversationId, conversationFilter);
         setContentView(root);
         applyRootInsets(root);
     }
 
     private void renderConversationList() {
-        if (!conversationScreenVisible || conversationsScreen == null) return;
-        conversationsScreen.refresh();
+        if (!conversationScreenVisible || conversationScreenController == null) return;
+        conversationScreenController.refresh();
     }
 
-    private void showConversationActions(AppDb.Conversation item) {
-        String[] actions = {item.pinned ? "Unpin" : "Pin", "Rename",
-                item.archived ? "Unarchive" : "Archive", "Delete", "Export as Markdown"};
-        new AlertDialog.Builder(this).setTitle(item.title).setItems(actions, (d, which) -> {
-            switch (which) {
-                case 0: db.togglePin(item.id, !item.pinned); showConversations(); break;
-                case 1: renameConversation(item); break;
-                case 2:
-                    if (item.archived) {
-                        db.unarchive(item.id);
-                        showConversations();
-                    } else {
-                        db.archive(item.id);
-                        if (item.id.equals(conversationId)) {
-                            conversationId = db.createConversation();
-                            if (conversationScreenVisible) renderConversationList(); else refreshMessages();
-                        } else {
-                            showConversations();
-                        }
-                    }
-                    break;
-                case 3:
-                    new AlertDialog.Builder(this).setMessage("Delete this conversation and its messages?")
-                            .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> {
-                                cancelGenerationForConversation(item.id);
-                                boolean deletingCurrent = item.id.equals(conversationId);
-                                db.deleteConversation(item.id);
-                                if (deletingCurrent) conversationId = db.createConversation();
-                                if (conversationScreenVisible) renderConversationList(); else refreshMessages();
-                            }).show();
-                    break;
-                case 4: exportConversation(item); break;
-            }
-        }).show();
-    }
 
-    private void renameConversation(AppDb.Conversation item) {
-        EditText field = editField(item.title, false);
-        new AlertDialog.Builder(this).setTitle("Rename conversation").setView(field)
-                .setNegativeButton("Cancel", null).setPositiveButton("Save", (d, w) -> {
-                    String title = field.getText().toString().trim();
-                    if (!title.isEmpty()) db.rename(item.id, title);
-                    if (conversationScreenVisible) renderConversationList(); else refreshTitle();
-                }).show();
-    }
 
-    private void showGlobalSearch() {
-        EditText query = editField("", false);
-        query.setHint("Search messages and conversations");
-        new AlertDialog.Builder(this).setTitle("Search").setView(query)
-                .setNegativeButton("Cancel", null).setPositiveButton("Search", (d, w) -> {
-                    List<String> results = db.searchMessages(query.getText().toString());
-                    if (results.isEmpty()) toast("No matching messages.");
-                    else new AlertDialog.Builder(this).setTitle("Search results")
-                            .setItems(results.toArray(new String[0]), (x, i) -> toast(results.get(i)))
-                            .setPositiveButton("Done", null).show();
-                }).show();
-    }
 
-    private void exportConversation(AppDb.Conversation item) {
-        StringBuilder markdown = new StringBuilder("# ").append(item.title).append("\n\n");
-        for (ChatMessage m : db.messages(item.id, 5000)) {
-            markdown.append("## ").append("assistant".equals(m.role) ? "Personal AI" : "You").append("\n\n")
-                    .append(m.content).append("\n\n");
-        }
-        Intent share = new Intent(Intent.ACTION_SEND);
-        share.setType("text/markdown");
-        share.putExtra(Intent.EXTRA_SUBJECT, item.title);
-        share.putExtra(Intent.EXTRA_TEXT, markdown.toString());
-        startActivity(Intent.createChooser(share, "Export conversation"));
-    }
+
+
+
+
 
     private void showMemories() {
         memoryReturnToSettings = settingsScreenVisible || (providerScreenVisible && providerReturnToSettings);
