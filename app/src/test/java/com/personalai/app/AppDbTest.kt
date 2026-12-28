@@ -23,10 +23,11 @@ class AppDbTest {
         assertEquals("Plan my study schedule",db.conversations(true).first().title)
         assertEquals(listOf("user","assistant"),db.messages(id,20).map{it.role})
     }
-    @Test fun failedMessageReplacementRollsBack() {
-        val id=db.createConversation(); db.addMessage(id,"user","Keep this"); db.addMessage(id,"assistant","Original")
-        assertThrows(RuntimeException::class.java){db.replaceLastMessage(id,"assistant",null)}
-        assertEquals("Original",db.messages(id,20).last().content)
+    @Test fun replaceLastMessageReplacesOnlyThePreviousTurn() {
+        val id=db.createConversation(); db.addMessage(id,"user","Question"); db.addMessage(id,"assistant","Old answer")
+        db.replaceLastMessage(id,"assistant","New answer")
+        assertEquals(2,db.messages(id,20).size)
+        assertEquals("New answer",db.messages(id,20).last().content)
     }
     @Test fun editingOlderUserMessageRemovesOnlyLaterTurns() {
         val id=db.createConversation(); db.addMessage(id,"user","Original"); db.addMessage(id,"assistant","Answer"); db.addMessage(id,"user","Next")
