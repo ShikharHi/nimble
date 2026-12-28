@@ -1,4 +1,4 @@
-name: Publish first Android preview release
+name: Publish Nimble Android preview release
 
 on:
   workflow_run:
@@ -40,9 +40,9 @@ jobs:
           for apk in "${apks[@]}"; do
             entries="$(unzip -Z1 "$apk")"
             if grep -q '^lib/arm64-v8a/' <<< "$entries"; then
-              cp "$apk" release-assets/Personal-AI-Android-arm64-v8a-debug.apk
+              cp "$apk" release-assets/Nimble-Android-arm64-v8a-debug.apk
             elif grep -q '^lib/armeabi-v7a/' <<< "$entries"; then
-              cp "$apk" release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
+              cp "$apk" release-assets/Nimble-Android-armeabi-v7a-debug.apk
             else
               echo "Could not identify APK ABI: $apk"
               exit 1
@@ -55,14 +55,14 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-preview.1
+          tag_name: v0.2.0-preview.1
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Personal AI Android v0.1.0 Preview 1
+          name: Nimble v0.2.0 Preview 1
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            ## Personal AI Android — Preview 1
+            ## Nimble — Preview 1
 
             First public preview build of the local-first Android AI chat app.
 
