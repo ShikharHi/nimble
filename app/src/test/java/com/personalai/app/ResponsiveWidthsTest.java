@@ -1,6 +1,8 @@
 package com.personalai.app;
 
 import android.app.Activity;
+import android.graphics.Bitmap;
+import android.graphics.Canvas;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
@@ -20,6 +22,8 @@ import org.robolectric.RobolectricTestRunner;
 import org.robolectric.annotation.Config;
 
 import java.util.Collections;
+import java.io.File;
+import java.io.FileOutputStream;
 
 import static org.junit.Assert.assertTrue;
 
@@ -34,7 +38,7 @@ public final class ResponsiveWidthsTest {
                     @Override public void onOpenNavigation() {}
                     @Override public void onSendOrStop() {}
                 });
-        assertFits(activity, chat.view());
+        assertFits(activity, chat.view(), "chat-360dp");
         assertTrue(chat.sendButton().getMeasuredWidth() > 0);
 
         ConversationsScreen conversations = new ConversationsScreen(activity,
@@ -50,7 +54,7 @@ public final class ResponsiveWidthsTest {
                     @Override public void onSelectConversation(AppDb.Conversation item) {}
                     @Override public void onConversationLongPress(AppDb.Conversation item) {}
                 });
-        assertFits(activity, conversations.view());
+        assertFits(activity, conversations.view(), "conversations-360dp");
     }
 
     @Test
@@ -68,7 +72,7 @@ public final class ResponsiveWidthsTest {
                     @Override public void onOpenMemory() {}
                     @Override public void onSave(SettingsScreen.Values values) {}
                 });
-        assertFits(activity, settings.view());
+        assertFits(activity, settings.view(), "settings-393dp");
 
         ProvidersScreen providers = new ProvidersScreen(activity, 0xff212121, 0xff2a2a2a,
                 0xff424242, 0xffeeeeee, 0xffaaaaaa, 0xffeeeeee,
@@ -79,7 +83,7 @@ public final class ResponsiveWidthsTest {
                     @Override public void onEditProvider(ApiConfig config) {}
                     @Override public void onMore(ApiConfig config) {}
                 });
-        assertFits(activity, providers.view());
+        assertFits(activity, providers.view(), "providers-393dp");
     }
 
     @Test
@@ -115,10 +119,10 @@ public final class ResponsiveWidthsTest {
                     @Override public void onImport() {}
                     @Override public void onClearAll() {}
                 });
-        assertFits(activity, screen.view());
+        assertFits(activity, screen.view(), "memory-412dp");
     }
 
-    private void assertFits(Activity activity, View view) {
+    private void assertFits(Activity activity, View view, String screenshotName) throws Exception {
         int width = activity.getResources().getDisplayMetrics().widthPixels;
         int height = activity.getResources().getDisplayMetrics().heightPixels;
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
@@ -131,6 +135,30 @@ public final class ResponsiveWidthsTest {
                 View child = group.getChildAt(i);
                 assertTrue(child.getMeasuredWidth() <= width);
             }
+        }
+        captureScreenshot(view, screenshotName);
+    }
+
+    private void captureScreenshot(View view, String name) throws Exception {
+        int width = Math.max(1, view.getMeasuredWidth());
+        int height = Math.max(1, view.getMeasuredHeight());
+        Bitmap bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888);
+        view.draw(new Canvas(bitmap));
+
+        File working = new File(System.getProperty("user.dir"));
+        File appDirectory = new File(working, "app/src/main");
+        if (!appDirectory.isDirectory()) appDirectory = working;
+        File outputDirectory = new File(appDirectory, "build/reports/ui-snapshots");
+        if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
+            throw new IllegalStateException("Could not create UI screenshot directory.");
+        }
+        File output = new File(outputDirectory, name + ".png");
+        try (FileOutputStream stream = new FileOutputStream(output)) {
+            if (!bitmap.compress(Bitmap.CompressFormat.PNG, 100, stream)) {
+                throw new IllegalStateException("Could not write UI screenshot.");
+            }
+        } finally {
+            bitmap.recycle();
         }
     }
 }
