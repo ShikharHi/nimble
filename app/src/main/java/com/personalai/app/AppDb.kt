@@ -16,7 +16,7 @@ import kotlin.math.sqrt
 import com.personalai.app.agent.storage.AgentMemoryRepository
 
 /**
- * Kotlin-owned local persistence. The database name and schema versions remain unchanged
+ * Kotlin-owned local persistence. The database name is preserved and schema upgrades are additive
  * so conversations, providers, memories, and their optional vectors survive app upgrades.
  */
 class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "personal_ai.db", null, 4), AgentMemoryRepository {
@@ -233,7 +233,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
     }
 
     fun setConversationEmbedding(conversationId: String, vector: FloatArray?) {
-        if (vector.isNullOrEmpty()) return
+        if (vector == null || vector.isEmpty()) return
         writableDatabase.update("conversations", ContentValues().apply { put("embedding", vectorBytes(vector)) },
             "id=?", arrayOf(conversationId))
     }
