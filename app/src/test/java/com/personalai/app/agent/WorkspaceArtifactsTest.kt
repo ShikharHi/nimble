@@ -1,6 +1,5 @@
 package com.personalai.app.agent
 
-import android.app.Application
 import com.personalai.app.agent.workspace.WorkspaceManager
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertThrows
@@ -13,7 +12,7 @@ import org.robolectric.RuntimeEnvironment
 @RunWith(RobolectricTestRunner::class)
 class WorkspaceArtifactsTest {
     @Test fun listsNestedWorkspaceFilesWithRelativePaths() {
-        val manager = WorkspaceManager(RuntimeEnvironment.getApplication<Application>())
+        val manager = WorkspaceManager(RuntimeEnvironment.getApplication())
         val agentId = "artifact-test"
         manager.write(agentId, "notes/plan.md", "# Plan")
         manager.write(agentId, "src/Main.kt", "fun main() {}")
@@ -25,7 +24,7 @@ class WorkspaceArtifactsTest {
     }
 
     @Test fun deletesOnlyFilesInsideWorkspace() {
-        val manager = WorkspaceManager(RuntimeEnvironment.getApplication<Application>())
+        val manager = WorkspaceManager(RuntimeEnvironment.getApplication())
         val agentId = "artifact-delete-test"
         manager.write(agentId, "draft.txt", "draft")
         assertEquals("Deleted draft.txt.", manager.deleteFile(agentId, "draft.txt"))
@@ -36,7 +35,7 @@ class WorkspaceArtifactsTest {
     }
 
     @Test fun temporaryTerminalFilesAreNotShownAsArtifacts() {
-        val manager = WorkspaceManager(RuntimeEnvironment.getApplication<Application>())
+        val manager = WorkspaceManager(RuntimeEnvironment.getApplication())
         val agentId = "artifact-temp-test"
         manager.createDirectory(agentId, ".nimble-tmp")
         manager.write(agentId, ".nimble-tmp/command.log", "not an artifact")
