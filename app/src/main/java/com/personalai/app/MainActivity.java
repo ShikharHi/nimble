@@ -316,8 +316,9 @@ public final class MainActivity extends Activity {
 
     private void refreshMessages() {
         if (messageColumn == null || conversationId == null || messageAdapter == null) return;
-        List<ChatMessage> visibleMessages = pendingSearchMessageId > 0
-                ? db.messagesAroundMessage(conversationId, pendingSearchMessageId, 80, 80)
+        long searchTargetId = pendingSearchMessageId;
+        List<ChatMessage> visibleMessages = searchTargetId > 0
+                ? db.messagesAroundMessage(conversationId, searchTargetId, 80, 80)
                 : db.messages(conversationId, 160);
         pendingSearchMessageId = -1L;
         messageAdapter.render(visibleMessages);
@@ -326,7 +327,16 @@ public final class MainActivity extends Activity {
                     System.currentTimeMillis(), false);
         }
         refreshTitle();
-        scrollToBottom();
+        if (searchTargetId > 0) {
+            View targetRow = messageAdapter.rowForMessage(searchTargetId);
+            if (targetRow != null) {
+                messageScroll.post(() -> messageScroll.smoothScrollTo(0, Math.max(0, targetRow.getTop() - dp(20))));
+            } else {
+                scrollToBottom();
+            }
+        } else {
+            scrollToBottom();
+        }
     }
 
 
