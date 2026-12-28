@@ -55,6 +55,7 @@ class SecretStore(context: Context) {
     }
 
     companion object {
+        const val TAVILY_API_KEY = "tavily_api_key"
         private const val STORE = "secure_provider_tokens"
         private const val KEY_ALIAS = "personal_ai_tokens_v1"
     }

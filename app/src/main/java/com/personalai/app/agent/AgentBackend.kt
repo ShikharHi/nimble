@@ -14,7 +14,8 @@ import com.personalai.app.agent.workspace.WorkspaceManager
 /** Composition root for the Kotlin-native Nimble agent backend. */
 class AgentBackend(
     context: Context, memoryRepository: AgentMemoryRepository, approval: ToolApproval,
-    queryEmbedding: (String) -> FloatArray? = { null }
+    queryEmbedding: (String) -> FloatArray? = { null },
+    tavilyApiKey: () -> String = { "" }
 ) : AutoCloseable {
     val store = AgentStore(context.applicationContext)
     val workspace = WorkspaceManager(context.applicationContext)
@@ -26,7 +27,7 @@ class AgentBackend(
         register(SearchMemoryTool(memoryRepository))
         register(SaveMemoryTool(memoryRepository, queryEmbedding))
         register(CurrentTimeTool())
-        register(CalculatorTool())
+        register(TavilySearchTool(tavilyApiKey))
         register(ScreenSnapshotTool())
         register(TapScreenElementTool())
         register(TypeScreenTextTool())

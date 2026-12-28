@@ -101,6 +101,7 @@ internal data class ProviderDraft(
 class ComposeMainActivity : ComponentActivity() {
     private lateinit var db: AppDb
     private lateinit var preferences: AppPreferences
+    private lateinit var secretStore: SecretStore
     private lateinit var providerRepository: ProviderRepository
     private lateinit var embeddingEngine: LocalEmbeddingEngine
     private lateinit var memoryManager: MemoryManager
@@ -151,7 +152,8 @@ class ComposeMainActivity : ComponentActivity() {
         preferences = AppPreferences(this)
         lightTheme = preferences.getBoolean("light_theme", false)
         db = AppDb(this)
-        providerRepository = ProviderRepository(db, SecretStore(this), preferences)
+        secretStore = SecretStore(this)
+        providerRepository = ProviderRepository(db, secretStore, preferences)
         embeddingEngine = LocalEmbeddingEngine(this)
         memoryManager = MemoryManager(this, db, embeddingEngine)
         memoryBackup = MemoryBackupController(
@@ -165,11 +167,15 @@ class ComposeMainActivity : ComponentActivity() {
         )
         refreshProviderState()
         refreshMemoryState()
-        agentBackend = AgentBackend(this, db, ToolApproval { call -> requestToolApproval(call) }) { query ->
-            if (memoryManager.isSemanticRetrievalEnabled() && embeddingEngine.isInstalled()) {
-                runCatching { embeddingEngine.embed(query) }.getOrNull()
-            } else null
-        }
+        agentBackend = AgentBackend(
+            this, db, ToolApproval { call -> requestToolApproval(call) },
+            queryEmbedding = { query ->
+                if (memoryManager.isSemanticRetrievalEnabled() && embeddingEngine.isInstalled()) {
+                    runCatching { embeddingEngine.embed(query) }.getOrNull()
+                } else null
+            },
+            tavilyApiKey = { runCatching { secretStore.get(SecretStore.TAVILY_API_KEY) }.getOrDefault("") }
+        )
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
         refreshChats()

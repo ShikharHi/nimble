@@ -14,7 +14,7 @@ jobs:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.head_branch == 'main' &&
-          startsWith(github.event.workflow_run.head_commit.message, 'ci: add first Android preview release') }}
+          startsWith(github.event.workflow_run.head_commit.message, 'release:') }}
     runs-on: ubuntu-latest
     steps:
       - name: Download APKs from the successful test run
@@ -55,16 +55,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0-preview.1
+          tag_name: v0.2.0-preview.2
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Nimble v0.2.0 Preview 1
+          name: Nimble v0.2.0 Preview 2
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            ## Nimble — Preview 1
+            ## Nimble — Preview 2
 
-            First public preview build of the local-first Android AI chat app.
+            Adds live Tavily web search to the Kotlin ReAct agent. Users provide their own Tavily API key in Settings; the app encrypts it with Android Keystore and sends it only to the Tavily Search API. The built-in calculator tool has been removed.
 
             ### Downloads
             - **ARM64**: for most modern Android phones.
