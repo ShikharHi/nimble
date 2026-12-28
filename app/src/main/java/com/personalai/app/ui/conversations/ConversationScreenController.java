@@ -160,7 +160,7 @@ public final class ConversationScreenController {
                             AppDb.SearchResult result = results.get(i);
                             String snippet = result.content.replaceAll("\\s+", " ").trim();
                             if (snippet.length() > 120) snippet = snippet.substring(0, 117) + "…";
-                            labels[i] = result.conversationTitle + "\\n" + snippet;
+                            labels[i] = result.conversationTitle + "\n" + snippet;
                         }
                         new AlertDialog.Builder(activity).setTitle("Search results")
                                 .setItems(labels, (resultDialog, selected) -> {
