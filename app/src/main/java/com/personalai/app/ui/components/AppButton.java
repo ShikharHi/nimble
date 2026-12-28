@@ -71,6 +71,7 @@ public final class AppButton {
     }
 
     private static String iconName(String label) {
+        if ("Back".equalsIgnoreCase(label) || "‹".equals(label)) return "back";
         if ("☰".equals(label)) return "menu";
         if ("＋".equals(label) || "+".equals(label)) return "add";
         if ("⋯".equals(label) || "···".equals(label)) return "more";
