@@ -16,6 +16,7 @@ import java.nio.charset.StandardCharsets;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertNull;
 import static org.junit.Assert.assertTrue;
 import static org.junit.Assert.fail;
 
@@ -51,7 +52,7 @@ public final class MemoryBackupManagerTest {
         assertEquals("Preferences", restored.category);
         assertEquals("Prefers compact interfaces", restored.content);
         assertTrue(restored.pinned);
-        assertEquals(0, restored.embedding == null ? 0 : restored.embedding.length);
+        assertNull(restored.embedding);
     }
 
     @Test public void importSkipsDuplicatesAndIgnoresEmptyEntries() throws Exception {
