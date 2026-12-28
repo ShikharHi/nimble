@@ -63,7 +63,9 @@ internal fun PersonalAiApp(
     statusText: String, inlineError: String, drawerOpen: Boolean, lightTheme: Boolean,
     onDrawerChange: (Boolean) -> Unit, onPageChange: (AppPage) -> Unit,
     onNewChat: () -> Unit, onOpenConversation: (String) -> Unit, onSend: (String) -> Unit,
-    onStop: () -> Unit, onOpenProviders: () -> Unit,
+    onStop: () -> Unit, onCopyMessage: (String) -> Unit,
+    onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
+    onOpenProviders: () -> Unit,
     onSaveSettings: (String, String, String, Boolean, Boolean) -> Unit,
     onEditProvider: (ApiConfig?) -> Unit, onActivateProvider: (ApiConfig) -> Unit,
     onTestProvider: (ProviderDraft) -> Unit, onTestProviderConfig: (ApiConfig) -> Unit,
@@ -165,7 +167,9 @@ internal fun PersonalAiApp(
                 AppPage.Chat -> ChatPage(
                     messages = messages, isStreaming = isStreaming, streamText = streamText,
                     isPreparing = isPreparing, statusText = statusText, inlineError = inlineError,
-                    onPrompt = onSend, modifier = Modifier.padding(padding)
+                    onPrompt = onSend, onCopyMessage = onCopyMessage,
+                    onRegenerateMessage = onRegenerateMessage, onEditMessage = onEditMessage,
+                    modifier = Modifier.padding(padding)
                 )
                 AppPage.Conversations -> ConversationsPage(
                     chats, conversationId, onOpenConversation, onConversationAction,
@@ -297,7 +301,9 @@ private fun DrawerItem(label: String, icon: androidx.compose.ui.graphics.vector.
 internal fun ChatPage(
     messages: List<UiMessage>, isStreaming: Boolean, streamText: String,
     isPreparing: Boolean, statusText: String, inlineError: String,
-    onPrompt: (String) -> Unit, modifier: Modifier = Modifier
+    onPrompt: (String) -> Unit, onCopyMessage: (String) -> Unit,
+    onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
+    modifier: Modifier = Modifier
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     LaunchedEffect(messages.size, streamText) {
@@ -337,7 +343,7 @@ internal fun ChatPage(
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             items(messages, key = { it.id }) { message ->
-                MessageRow(message)
+                MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage)
             }
             if (isStreaming) {
                 item(key = "streaming-assistant") {
@@ -374,9 +380,26 @@ internal fun ChatPage(
 }
 
 @Composable
-private fun MessageRow(message: UiMessage) {
+private fun MessageRow(
+    message: UiMessage,
+    onCopy: (String) -> Unit,
+    onRegenerate: (Long) -> Unit,
+    onEdit: (Long, String) -> Unit
+) {
     if (message.role == "user") {
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
+        var menuOpen by remember { mutableStateOf(false) }
+        var editOpen by remember { mutableStateOf(false) }
+        var editedText by remember(message.id) { mutableStateOf(message.content) }
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End, verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                IconButton(onClick = { menuOpen = true }, modifier = Modifier.size(34.dp)) {
+                    Icon(Icons.Default.MoreVert, "Message actions", tint = MaterialTheme.colorScheme.onSurfaceVariant, modifier = Modifier.size(18.dp))
+                }
+                DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                    DropdownMenuItem(text = { Text("Copy") }, onClick = { menuOpen = false; onCopy(message.content) })
+                    DropdownMenuItem(text = { Text("Edit and resend") }, onClick = { menuOpen = false; editOpen = true })
+                }
+            }
             Surface(
                 color = MaterialTheme.colorScheme.surfaceVariant,
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
@@ -387,10 +410,39 @@ private fun MessageRow(message: UiMessage) {
                 }
             }
         }
+        if (editOpen) AlertDialog(
+            onDismissRequest = { editOpen = false },
+            title = { Text("Edit message") },
+            text = {
+                OutlinedTextField(
+                    value = editedText,
+                    onValueChange = { editedText = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    minLines = 2,
+                    maxLines = 6
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val value = editedText.trim()
+                    if (value.isNotEmpty()) onEdit(message.id, value)
+                    editOpen = false
+                }) { Text("Resend") }
+            },
+            dismissButton = { TextButton(onClick = { editOpen = false }) { Text("Cancel") } }
+        )
     } else {
-        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text("Personal AI", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             MarkdownContent(message.content)
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                TextButton(onClick = { onCopy(message.content) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text("Copy", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                TextButton(onClick = { onRegenerate(message.id) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
+                    Text("Regenerate", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
         }
     }
 }
