@@ -59,7 +59,7 @@ public final class ConversationsScreenTest {
         CapturingListener listener = new CapturingListener();
         ConversationsScreen screen = screen(activity, values, listener);
 
-        findText(screen.view(), "Continue chat").performClick();
+        ((View) findText(screen.view(), "Continue chat").getParent().getParent()).performClick();
 
         assertEquals("chat-1", listener.selectedId);
     }
