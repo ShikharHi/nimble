@@ -121,7 +121,7 @@ public final class MemoryBackupManagerTest {
     @Test public void exportRejectsPayloadsLargerThanImportLimit() throws Exception {
         String largeSourcePrefix = repeat("source-ref-", 600);
         for (int i = 0; i < 400; i++) {
-            assertTrue(database.saveMemory("Other", "Compact export fact " + i,
+            assertTrue(database.saveMemory("Other", "memalpha" + i + " quantumdelta" + i + " nebulacode" + i,
                     largeSourcePrefix + i));
         }
         try {
