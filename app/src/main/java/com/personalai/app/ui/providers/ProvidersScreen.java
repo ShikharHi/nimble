@@ -114,10 +114,10 @@ public final class ProvidersScreen {
 
             LinearLayout actions = new LinearLayout(activity);
             actions.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(38));
+            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(44));
             actionsParams.topMargin = dp(6);
             if (!active) actions.addView(action("Use", () -> listener.onUseProvider(config)),
-                    new LinearLayout.LayoutParams(-2, dp(38)));
+                    new LinearLayout.LayoutParams(-2, dp(44)));
             actions.addView(action("Edit", () -> listener.onEditProvider(config)),
                     new LinearLayout.LayoutParams(-2, dp(38)));
             actions.addView(action("More", () -> listener.onMore(config)),
@@ -136,7 +136,8 @@ public final class ProvidersScreen {
     private TextView action(String label, Runnable action) {
         TextView view = text(label, 12, accentColor, true);
         view.setGravity(Gravity.CENTER);
-        view.setPadding(dp(10), 0, dp(10), 0);
+        view.setPadding(dp(12), 0, dp(12), 0);
+        view.setMinHeight(dp(44));
         view.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.argb(36, Color.red(accentColor),
                         Color.green(accentColor), Color.blue(accentColor))), null, null));
