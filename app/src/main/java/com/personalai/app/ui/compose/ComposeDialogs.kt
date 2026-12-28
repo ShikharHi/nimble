@@ -47,7 +47,9 @@ internal fun ProviderEditorDialog(draft: ProviderDraft, onDismiss: () -> Unit, o
                     DraftField("Custom headers (one per line)", value.headers, minLines = 3) { value = value.copy(headers = it) }
                     DraftField("Temperature", value.temperature) { value = value.copy(temperature = it) }
                     DraftField("Maximum output tokens", value.maxTokens, keyboard = KeyboardType.Number) { value = value.copy(maxTokens = it) }
+                    DraftField("Context window (tokens)", value.contextWindow, keyboard = KeyboardType.Number) { value = value.copy(contextWindow = it) }
                     DraftField("Timeout (seconds)", value.timeoutSeconds, keyboard = KeyboardType.Number) { value = value.copy(timeoutSeconds = it) }
+                    SettingSwitch("Stream responses", "Show generated text as it arrives.", value.streaming) { value = value.copy(streaming = it) }
                 }
                 Row(Modifier.fillMaxWidth().padding(top = 14.dp), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onDismiss, modifier = Modifier.weight(1f)) { Text("Cancel") }
