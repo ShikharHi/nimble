@@ -29,7 +29,6 @@ import com.personalai.app.data.preferences.AppPreferences;
 import com.personalai.app.data.repositories.ProviderRepository;
 import com.personalai.app.memory.MemoryManager;
 import com.personalai.app.memory.MemoryBackupController;
-import com.personalai.app.memory.MemoryBackupManager;
 import com.personalai.app.chat.ChatController;
 import com.personalai.app.ui.providers.ProviderScreenController;
 import com.personalai.app.core.ThemeManager;
