@@ -67,8 +67,8 @@ jobs:
             - Neutral ChatGPT-inspired dark and light palettes.
             - Refreshed chat header, first-chat state, message layout, and pinned composer.
             - Compact copy and regenerate actions.
-- A slide-out navigation drawer with recent chats, search, memory, providers, and settings.
-- Removed redundant top-bar menus and the non-functional composer plus button.
+            - A slide-out navigation drawer with recent chats, search, memory, providers, and settings.
+            - Removed redundant top-bar menus and the non-functional composer plus button.
             - Consistent navigation and styling across Chats, Memory, Settings, and provider screens.
 
             ### Downloads
