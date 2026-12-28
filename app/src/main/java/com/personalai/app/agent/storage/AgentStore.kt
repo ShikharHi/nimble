@@ -5,7 +5,7 @@ import android.content.Context
 import android.database.sqlite.SQLiteDatabase
 import android.database.sqlite.SQLiteOpenHelper
 
-/** Durable local history for agent tasks, tool calls, and agent-scoped memories. */
+/** Durable local history for agent tasks and tool-call events. */
 class AgentStore(context: Context) : SQLiteOpenHelper(context, "nimble_agent.db", null, 1) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
@@ -30,29 +30,6 @@ class AgentStore(context: Context) : SQLiteOpenHelper(context, "nimble_agent.db"
         writableDatabase.insertOrThrow("agent_events", null, ContentValues().apply {
             put("task_id", taskId); put("kind", kind); put("payload", payload); put("created_at", now)
         })
-    }
-    fun saveMemory(agentId: String, category: String, content: String): Long {
-        require(content.isNotBlank() && content.length <= 2000) { "Memory must contain 1–2,000 characters." }
-        val normalizedCategory = category.take(40).ifBlank { "General" }
-        val cleanContent = content.trim()
-        readableDatabase.query("agent_memories", arrayOf("id"), "agent_id=? AND category=? AND content=?",
-            arrayOf(agentId, normalizedCategory, cleanContent), null, null, null, "1").use {
-            if (it.moveToFirst()) return it.getLong(0)
-        }
-        val now = System.currentTimeMillis()
-        return writableDatabase.insertOrThrow("agent_memories", null, ContentValues().apply {
-            put("agent_id", agentId); put("category", normalizedCategory); put("content", cleanContent)
-            put("created_at", now); put("updated_at", now)
-        })
-    }
-    fun searchMemories(query: String, agentId: String = "default", limit: Int = 8): List<String> {
-        val rows = mutableListOf<String>()
-        readableDatabase.query("agent_memories", arrayOf("category", "content"),
-            "agent_id=? AND (content LIKE ? OR category LIKE ?)",
-            arrayOf(agentId, "%${query.take(100)}%", "%${query.take(100)}%"),
-            null, null, "pinned DESC, updated_at DESC", limit.coerceIn(1, 20).toString()
-        ).use { while (it.moveToNext()) rows += "- [${it.getString(0)}] ${it.getString(1)}" }
-        return rows
     }
     fun recentMessages(conversationId: String, agentId: String = "default", limit: Int = 24): List<Pair<String, String>> {
         val rows = mutableListOf<Pair<String, String>>()
