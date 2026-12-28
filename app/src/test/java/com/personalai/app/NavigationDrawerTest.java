@@ -17,7 +17,6 @@ import org.robolectric.annotation.Config;
 import java.util.Collections;
 
 import static org.junit.Assert.assertEquals;
-import static org.junit.Assert.assertFalse;
 import static org.junit.Assert.assertNotNull;
 import static org.junit.Assert.assertTrue;
 
@@ -27,6 +26,7 @@ public final class NavigationDrawerTest {
     @Test public void drawerFitsNarrowPhoneAndCanBeDismissed() {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         CapturingListener listener = new CapturingListener();
+        int originalChildren = ((ViewGroup) activity.getWindow().getDecorView()).getChildCount();
         NavigationDrawer drawer = createDrawer(activity, listener).show();
 
         ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
@@ -40,7 +40,7 @@ public final class NavigationDrawerTest {
 
         overlay.getChildAt(0).performClick();
         assertEquals(1, listener.closed);
-        assertEquals(1, decor.getChildCount() - 1);
+        assertEquals(originalChildren, decor.getChildCount());
         drawer.close();
     }
 
