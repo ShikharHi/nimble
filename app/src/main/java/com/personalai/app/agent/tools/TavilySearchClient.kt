@@ -93,7 +93,7 @@ internal fun formatTavilyResponse(response: JSONObject): String = buildString {
         val title = item.optString("title").trim().ifBlank { "Untitled source" }
         val url = item.optString("url").trim()
         val uri = runCatching { URI(url) }.getOrNull()
-        if (uri?.scheme !in setOf("https", "http") || uri?.host.isNullOrBlank()) continue
+        if (uri == null || uri.scheme !in setOf("https", "http") || uri.host.isNullOrBlank()) continue
         val snippet = item.optString("content").trim()
         included++
         append("\n").append(included).append(". ").append(title.take(240))

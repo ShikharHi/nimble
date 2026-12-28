@@ -2,6 +2,9 @@ package com.personalai.app
 
 import com.personalai.app.data.preferences.AppPreferences
 import com.personalai.app.agent.tools.TavilySearchClient
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
@@ -38,6 +41,15 @@ internal fun SettingsPage(
     var personality by remember { mutableStateOf(prefs.getString("personality", "Helpful, honest, warm, and conversational.")) }
     var detailed by remember { mutableStateOf(prefs.getBoolean("detailed_responses", false)) }
     var light by remember { mutableStateOf(lightTheme) }
+    val secretStore = remember(context) { SecretStore(context) }
+    val scope = rememberCoroutineScope()
+    var tavilyApiKey by remember { mutableStateOf("") }
+    var tavilyConfigured by remember {
+        mutableStateOf(runCatching { secretStore.get(SecretStore.TAVILY_API_KEY).isNotBlank() }.getOrDefault(false))
+    }
+    var showTavilyKey by remember { mutableStateOf(false) }
+    var testingTavily by remember { mutableStateOf(false) }
+    var tavilyStatus by remember { mutableStateOf("") }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp)) {
         Text("Personalize your assistant", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
         Text("Choose how your AI looks and responds.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 5.dp, bottom = 18.dp))
@@ -48,6 +60,87 @@ internal fun SettingsPage(
         Spacer(Modifier.height(10.dp))
         OutlinedTextField(personality, { personality = it }, label = { Text("Personality and instructions") }, modifier = Modifier.fillMaxWidth(), minLines = 3, maxLines = 6)
         SettingSwitch("Detailed responses", "Prefer more complete explanations.", detailed) { detailed = it }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        FormSection("Web search")
+        Text(
+            "Add your own Tavily API key to let Nimble search the web. The key is encrypted with Android Keystore and stays on this device.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+        )
+        OutlinedTextField(
+            value = tavilyApiKey,
+            onValueChange = { tavilyApiKey = it; tavilyStatus = "" },
+            modifier = Modifier.fillMaxWidth(),
+            label = { Text("Tavily API key") },
+            placeholder = { Text(if (tavilyConfigured) "Saved key · enter a new key to replace" else "tvly-…") },
+            singleLine = true,
+            visualTransformation = if (showTavilyKey) VisualTransformation.None else PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password, imeAction = ImeAction.Done),
+            trailingIcon = {
+                IconButton(onClick = { showTavilyKey = !showTavilyKey }) {
+                    Icon(
+                        if (showTavilyKey) Icons.Default.VisibilityOff else Icons.Default.Visibility,
+                        contentDescription = if (showTavilyKey) "Hide API key" else "Show API key"
+                    )
+                }
+            }
+        )
+        if (tavilyConfigured) {
+            Text("A Tavily key is saved securely on this device.", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 10.dp)) {
+            OutlinedButton(
+                onClick = {
+                    val candidate = tavilyApiKey.trim()
+                    scope.launch {
+                        testingTavily = true
+                        tavilyStatus = "Testing Tavily connection…"
+                        try {
+                            withContext(Dispatchers.IO) {
+                                TavilySearchClient().search(
+                                    apiKey = candidate,
+                                    query = "Tavily API connection test",
+                                    maxResults = 1,
+                                    includeAnswer = false
+                                )
+                            }
+                            tavilyStatus = "Connection successful. Save the key to enable web search."
+                        } catch (error: Exception) {
+                            tavilyStatus = "Connection failed: " + (error.message ?: "Unable to reach Tavily").take(220)
+                        } finally {
+                            testingTavily = false
+                        }
+                    }
+                },
+                enabled = tavilyApiKey.isNotBlank() && !testingTavily
+            ) { Text(if (testingTavily) "Testing…" else "Test key") }
+            Button(
+                onClick = {
+                    val candidate = tavilyApiKey.trim()
+                    if (candidate.isNotBlank()) {
+                        secretStore.put(SecretStore.TAVILY_API_KEY, candidate)
+                        tavilyApiKey = ""
+                        tavilyConfigured = true
+                        tavilyStatus = "Tavily key saved securely."
+                    }
+                },
+                enabled = tavilyApiKey.isNotBlank() && !testingTavily
+            ) { Text("Save key") }
+        }
+        if (tavilyStatus.isNotBlank()) {
+            Text(tavilyStatus, color = if (tavilyStatus.startsWith("Connection failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
+        if (tavilyConfigured) {
+            TextButton(
+                onClick = {
+                    secretStore.remove(SecretStore.TAVILY_API_KEY)
+                    tavilyApiKey = ""
+                    tavilyConfigured = false
+                    tavilyStatus = "Saved Tavily key removed."
+                },
+                modifier = Modifier.padding(top = 2.dp)
+            ) { Text("Remove saved Tavily key", color = MaterialTheme.colorScheme.error) }
+        }
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         FormSection("Appearance")
         SettingSwitch("Light theme", "Use a brighter interface.", light) { light = it }
