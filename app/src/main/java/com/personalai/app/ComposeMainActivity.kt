@@ -643,8 +643,9 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun saveProvider(draft: ProviderDraft) {
-        if (draft.name.isBlank() || draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
-            toast("Name, API URL, model ID, and token are required.")
+        val localEndpoint = draft.baseUrl.startsWith("http://127.0.0.1") || draft.baseUrl.startsWith("http://localhost")
+        if (draft.name.isBlank() || draft.baseUrl.isBlank() || draft.model.isBlank() || (draft.token.isBlank() && !localEndpoint)) {
+            toast("Name, API URL, and model are required; remote providers also need a token.")
             return
         }
         val config = ApiConfig().apply {
@@ -680,8 +681,9 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun testProvider(draft: ProviderDraft) {
-        if (draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
-            toast("Enter the API URL, model ID, and token first.")
+        val localEndpoint = draft.baseUrl.startsWith("http://127.0.0.1") || draft.baseUrl.startsWith("http://localhost")
+        if (draft.baseUrl.isBlank() || draft.model.isBlank() || (draft.token.isBlank() && !localEndpoint)) {
+            toast("Enter the API URL and model ID; remote providers also need a token.")
             return
         }
         val config = ApiConfig().apply {
