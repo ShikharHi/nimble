@@ -23,7 +23,7 @@ public final class AppButton {
         button.setPadding(0, 0, 0, 0);
         button.setGravity(android.view.Gravity.CENTER);
         button.setIncludeFontPadding(false);
-        button.setBackground(ripple(accent, Color.TRANSPARENT, 22, activity));
+        button.setBackground(ripple(accent, Color.TRANSPARENT, 22, Color.TRANSPARENT, activity));
         button.setStateListAnimator(null);
         button.setFocusable(true);
         button.setContentDescription(label);
@@ -45,7 +45,7 @@ public final class AppButton {
         button.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
         button.setGravity(android.view.Gravity.CENTER);
         button.setIncludeFontPadding(false);
-        button.setBackground(ripple(accent, surface, 14, activity));
+        button.setBackground(ripple(accent, surface, 14, border, activity));
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setStateListAnimator(null);
         button.setFocusable(true);
@@ -56,7 +56,7 @@ public final class AppButton {
     public static Button primary(Activity activity, String label, View.OnClickListener action,
                                  int background, int textColor, int accent) {
         Button button = text(activity, label, action, textColor, background, accent, background);
-        button.setTextColor(background);
+        button.setTextColor(textColor);
         button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         button.setBackground(round(background, 15, activity));
         return button;
@@ -81,11 +81,17 @@ public final class AppButton {
         return "sparkles";
     }
 
-    private static android.graphics.drawable.Drawable ripple(int accent, int fill, int radius, Activity activity) {
+    private static android.graphics.drawable.Drawable ripple(int accent, int fill, int radius, int stroke, Activity activity) {
         int color = Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent));
         return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(color), round(fill, radius, activity),
+                android.content.res.ColorStateList.valueOf(color), roundStroke(fill, radius, stroke, activity),
                 round(fill, radius, activity));
+    }
+
+    private static GradientDrawable roundStroke(int color, int radius, int stroke, Activity activity) {
+        GradientDrawable drawable = round(color, radius, activity);
+        drawable.setStroke(dp(activity, 1), stroke);
+        return drawable;
     }
 
     private static GradientDrawable round(int color, int radius, Activity activity) {
