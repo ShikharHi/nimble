@@ -54,7 +54,8 @@ internal fun PersonalAiApp(
     memoryItems: List<AppDb.Memory>, memoryRecallEnabled: Boolean, automaticMemoryEnabled: Boolean,
     semanticMemoryEnabled: Boolean, embeddingModelInstalled: Boolean, memoryStatus: String,
     modelDownloadProgress: Int, conversationId: String, messages: List<UiMessage>,
-    isPreparing: Boolean, isGenerating: Boolean, isStreaming: Boolean, streamText: String,
+    isPreparing: Boolean, isPreparingForVisibleConversation: Boolean,
+    isGenerating: Boolean, isStreaming: Boolean, streamText: String,
     statusText: String, inlineError: String, drawerOpen: Boolean, lightTheme: Boolean,
     onDrawerChange: (Boolean) -> Unit, onPageChange: (AppPage) -> Unit,
     onNewChat: () -> Unit, onOpenConversation: (String) -> Unit, onSend: (String) -> Boolean,
@@ -167,7 +168,8 @@ internal fun PersonalAiApp(
             when (page) {
                 AppPage.Chat -> ChatPage(
                     messages = messages, isStreaming = isStreaming, streamText = streamText,
-                    isPreparing = isPreparing, assistantName = title, statusText = statusText, inlineError = inlineError,
+                    isPreparing = isPreparingForVisibleConversation,
+                    assistantName = title, statusText = statusText, inlineError = inlineError,
                     scrollTargetMessageId = scrollTargetMessageId,
                     onSearchTargetConsumed = onSearchTargetConsumed,
                     onPrompt = { prompt -> onSend(prompt) }, onCopyMessage = onCopyMessage,
