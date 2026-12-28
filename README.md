@@ -33,8 +33,8 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 
 ## Features
 
-- Locally persisted conversations and messages in SQLite; create, select, rename, pin, archive, delete, and search conversations.
-- OpenAI-compatible streaming/non-streaming completions, cancellation, provider profiles, custom headers, connection test, and readable HTTP/network errors.
+- Locally persisted conversations and messages in SQLite; create, select, rename, pin, archive, delete, search, and Markdown-share conversations.
+- OpenAI-compatible streaming/non-streaming completions, cancellation, copy/regenerate assistant responses, edit and resend user messages, provider profiles, custom headers, connection test, and readable HTTP/network errors.
 - Android Keystore-encrypted provider tokens.
 - Persistent personal memories with manual editing, pinning, categories, source-conversation references, automatic durable-fact extraction, and episodic summaries.
 - Hybrid keyword + optional on-device semantic retrieval using a quantized MiniLM model downloaded on demand (about 23 MB); embeddings are generated and stored locally.
