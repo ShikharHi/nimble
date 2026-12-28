@@ -1025,20 +1025,6 @@ public final class MainActivity extends Activity {
         } catch (java.util.concurrent.RejectedExecutionException ignored) {}
     }
 
-    private void searchMemories() {
-        EditText query = editField("", false);
-        query.setHint("Search saved memories");
-        new AlertDialog.Builder(this).setTitle("Search memory").setView(query)
-                .setNegativeButton("Cancel", null).setPositiveButton("Search", (d, w) -> {
-                    List<AppDb.Memory> matches = db.memories(query.getText().toString());
-                    ArrayList<String> labels = new ArrayList<>();
-                    for (AppDb.Memory m : matches) labels.add("[" + m.category + "] " + m.content);
-                    new AlertDialog.Builder(this).setTitle("Matches")
-                            .setItems(labels.toArray(new String[0]), (x, i) -> editMemory(matches.get(i)))
-                            .setPositiveButton("Done", null).show();
-                }).show();
-    }
-
     private void editMemory(AppDb.Memory memory) {
         LinearLayout form = column();
         EditText category = editField(memory == null ? "Personal" : memory.category, false);
@@ -1317,146 +1303,6 @@ public final class MainActivity extends Activity {
                 round(fill, radius));
     }
 
-    private void updateChipGroup(LinearLayout group, String selected) {
-        if (group == null) return;
-        for (int i = 0; i < group.getChildCount(); i++) {
-            View child = group.getChildAt(i);
-            if (!(child instanceof Button)) continue;
-            Button chip = (Button) child;
-            boolean active = selected.equals(chip.getText().toString());
-            chip.setTextColor(active ? BG : TEXT);
-            chip.setBackground(active ? round(ACCENT, 22) : rippleBackground(SURFACE, 22, BORDER));
-        }
-    }
-
-    private void addSettingsSectionHeading(LinearLayout parent, String label) {
-        TextView heading = text(label, 11, MUTED, true);
-        heading.setLetterSpacing(0.08f);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.topMargin = dp(12);
-        params.bottomMargin = dp(7);
-        parent.addView(heading, params);
-    }
-
-    private void addDivider(LinearLayout parent) {
-        View divider = new View(this);
-        divider.setBackgroundColor(BORDER);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
-        params.topMargin = dp(3);
-        params.bottomMargin = dp(3);
-        parent.addView(divider, params);
-    }
-
-    private EditText addLabeledField(LinearLayout parent, String label, String hint,
-                                     String value, boolean multiline) {
-        LinearLayout block = new LinearLayout(this);
-        block.setOrientation(LinearLayout.VERTICAL);
-        block.setPadding(0, dp(8), 0, dp(12));
-        TextView title = text(label, 14, TEXT, true);
-        block.addView(title);
-        EditText field = editField(value, multiline);
-        field.setHint(hint);
-        LinearLayout.LayoutParams fieldParams = new LinearLayout.LayoutParams(-1, -2);
-        fieldParams.topMargin = dp(7);
-        block.addView(field, fieldParams);
-        parent.addView(block, new LinearLayout.LayoutParams(-1, -2));
-        return field;
-    }
-
-    private Switch addSettingSwitch(LinearLayout parent, String title, String description, boolean checked) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(10), 0, dp(10));
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.addView(text(title, 14, TEXT, true));
-        TextView detail = text(description, 12, MUTED, false);
-        detail.setLineSpacing(dp(2), 1f);
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(3);
-        copy.addView(detail, detailParams);
-        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        Switch toggle = new Switch(this);
-        toggle.setChecked(checked);
-        toggle.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        toggle.setTrackTintList(new android.content.res.ColorStateList(
-                new int[][]{new int[]{android.R.attr.state_checked}, new int[]{}},
-                new int[]{ACCENT, MUTED}));
-        LinearLayout.LayoutParams toggleParams = new LinearLayout.LayoutParams(-2, -2);
-        toggleParams.leftMargin = dp(12);
-        row.addView(toggle, toggleParams);
-        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        return toggle;
-    }
-
-    private void addSettingsActionRow(LinearLayout parent, String title, String description,
-                                     String icon, Runnable action) {
-        LinearLayout row = new LinearLayout(this);
-        row.setGravity(Gravity.CENTER_VERTICAL);
-        row.setPadding(0, dp(13), 0, dp(13));
-        row.setBackground(rippleBackground(Color.TRANSPARENT, 8, Color.TRANSPARENT));
-        LinearLayout copy = new LinearLayout(this);
-        copy.setOrientation(LinearLayout.VERTICAL);
-        copy.addView(text(title, 14, TEXT, true));
-        TextView detail = text(description, 12, MUTED, false);
-        detail.setMaxLines(2);
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(3);
-        copy.addView(detail, detailParams);
-        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
-        TextView chevron = text("›", 25, MUTED, false);
-        chevron.setGravity(Gravity.CENTER);
-        row.addView(chevron, new LinearLayout.LayoutParams(dp(28), dp(42)));
-        row.setOnClickListener(v -> action.run());
-        parent.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        addDivider(parent);
-    }
-
-    private TextView inlineAction(String label, View.OnClickListener action, int color) {
-        TextView control = text(label, 13, color, true);
-        control.setGravity(Gravity.CENTER);
-        control.setPadding(dp(10), 0, dp(10), 0);
-        control.setBackground(rippleBackground(Color.TRANSPARENT, 8, Color.TRANSPARENT));
-        control.setClickable(true);
-        control.setFocusable(true);
-        control.setOnClickListener(action);
-        return control;
-    }
-
-    private LinearLayout sectionCard() {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(0, dp(10), 0, dp(10));
-        card.setBackgroundColor(Color.TRANSPARENT);
-        return card;
-    }
-
-    private LinearLayout.LayoutParams sectionSpacing() {
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(12);
-        return params;
-    }
-
-    private CheckBox styledCheckBox(String label, boolean checked) {
-        CheckBox box = new CheckBox(this);
-        box.setText(label);
-        box.setTextSize(14);
-        box.setTextColor(TEXT);
-        box.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        box.setChecked(checked);
-        return box;
-    }
-
-    private Button primaryButton(String label, View.OnClickListener action) {
-        return AppButton.primary(this, label, action, ACCENT, BG, ACCENT);
-    }
-
-    private EditText addField(LinearLayout parent, String hint, String value, boolean multiline) {
-        EditText field = editField(value, multiline); field.setHint(hint);
-        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
-        params.bottomMargin = dp(8); parent.addView(field, params); return field;
-    }
     private EditText editField(String value, boolean multiline) {
         return AppTextField.create(this, value, multiline, TEXT, MUTED, SURFACE_HIGH, BORDER);
     }
@@ -1466,21 +1312,6 @@ public final class MainActivity extends Activity {
         layout.setPadding(dp(2), dp(4), dp(2), dp(8));
         return layout;
     }
-    private Button iconButton(String label, View.OnClickListener action) {
-        return AppButton.icon(this, label, action, TEXT, ACCENT, SURFACE, BORDER);
-    }
-
-    private String iconNameForLabel(String label) {
-        if ("☰".equals(label)) return "menu";
-        if ("＋".equals(label) || "+".equals(label)) return "add";
-        if ("⋯".equals(label) || "···".equals(label)) return "more";
-        if ("‹".equals(label)) return "back";
-        if ("↑".equals(label)) return "send";
-        if ("■".equals(label)) return "stop";
-        if ("…".equals(label)) return "pending";
-        return "sparkles";
-    }
-
     private void setIconButtonGraphic(Button button, String name) {
         setIconButtonGraphic(button, name, TEXT);
     }
@@ -1489,9 +1320,6 @@ public final class MainActivity extends Activity {
         AppButton.setIcon(button, name, color, this);
     }
 
-    private Button topButton(String label, View.OnClickListener action) {
-        return AppButton.text(this, label, action, TEXT, SURFACE, ACCENT, BORDER);
-    }
     private TextView text(String value, int size, int color, boolean bold) {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
         if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
@@ -1501,7 +1329,6 @@ public final class MainActivity extends Activity {
         GradientDrawable drawable = new GradientDrawable(); drawable.setColor(color); drawable.setCornerRadius(dp(radius));
         return drawable;
     }
-    private LinearLayout.LayoutParams wrap() { return new LinearLayout.LayoutParams(-2, dp(48)); }
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
     private static final int REQUEST_EXPORT_MEMORIES = 4101;
