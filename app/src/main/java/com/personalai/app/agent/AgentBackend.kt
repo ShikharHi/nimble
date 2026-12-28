@@ -8,6 +8,8 @@ import com.personalai.app.agent.runtime.OpenAiCompatibleAgentModel
 import com.personalai.app.agent.runtime.ToolApproval
 import com.personalai.app.agent.storage.AgentStore
 import com.personalai.app.agent.storage.AgentMemoryRepository
+import com.personalai.app.agent.terminal.AndroidTerminalRunner
+import com.personalai.app.agent.terminal.TerminalExecTool
 import com.personalai.app.agent.tools.*
 import com.personalai.app.agent.workspace.WorkspaceManager
 
@@ -19,6 +21,7 @@ class AgentBackend(
 ) : AutoCloseable {
     val store = AgentStore(context.applicationContext)
     val workspace = WorkspaceManager(context.applicationContext)
+    val terminal = AndroidTerminalRunner(context.applicationContext, workspace)
     val tools = ToolRegistry().apply {
         register(ListWorkspaceTool(workspace))
         register(ReadWorkspaceFileTool(workspace))
@@ -28,6 +31,7 @@ class AgentBackend(
         register(SaveMemoryTool(memoryRepository, queryEmbedding))
         register(CurrentTimeTool())
         register(TavilySearchTool(tavilyApiKey))
+        register(TerminalExecTool(terminal))
         register(ScreenSnapshotTool())
         register(TapScreenElementTool())
         register(TypeScreenTextTool())

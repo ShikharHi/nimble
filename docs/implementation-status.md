@@ -6,6 +6,8 @@ This document distinguishes implemented behavior from remaining release work.
 
 - OpenAI-compatible provider profiles, model IDs, custom headers, connection testing, streaming and non-streaming chat, cancellation, and Android Keystore-backed API token encryption.
 - Tavily web search tool with user-configured API key encrypted using Android Keystore, optional topic and recency filters, and bounded search-result excerpts.
+- Approval-gated workspace terminal for the ReAct agent, plus a user-operated terminal screen using an allowlisted set of Android system commands. All commands run inside the private agent workspace with path containment, a 10-second timeout, and bounded output.
+- Artifacts & Canvas screen for browsing, editing, saving, deleting, and previewing workspace files. Markdown previews use Markwon; fenced code previews use local Prism4j highlighting.
 - Local SQLite conversations and messages, conversation search/list management, pin/archive/delete/rename, message edit/regenerate, and Markdown conversation export.
 - Chat UI with a pinned composer, aligned user messages, assistant Markdown, tables, and Prism4j syntax highlighting.
 - Personal AI name, preferred form of address, personality instructions, concise/detailed response preference, and dark/light theme.

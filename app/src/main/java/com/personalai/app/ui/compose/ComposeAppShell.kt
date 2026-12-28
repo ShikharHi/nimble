@@ -76,6 +76,13 @@ internal fun PersonalAiApp(
     onSearchResult: (AppDb.SearchResult) -> Unit, onSearchQuery: (String) -> List<AppDb.SearchResult>,
     scrollTargetMessageId: Long, onSearchTargetConsumed: () -> Unit,
     onRefreshMemoryStatus: () -> Unit,
+    artifacts: List<WorkspaceArtifact>, selectedArtifactPath: String,
+    selectedArtifactContent: String, artifactStatus: String,
+    onRefreshArtifacts: () -> Unit, onNewArtifact: () -> Unit,
+    onOpenArtifact: (String) -> Unit, onSaveArtifact: (String, String) -> Unit,
+    onDeleteArtifact: (String) -> Unit,
+    terminalOutput: String, terminalWorkingDirectory: String, terminalBusy: Boolean,
+    onRunTerminalCommand: (String, String) -> Unit, onClearTerminalOutput: () -> Unit,
     providerDraft: ProviderDraft?, onDismissProvider: () -> Unit, onSaveProvider: (ProviderDraft) -> Unit,
     onTestProviderDraft: (ProviderDraft) -> Unit, providerToDelete: ApiConfig?,
     onDismissDeleteProvider: () -> Unit, onConfirmDeleteProvider: () -> Unit,
@@ -196,6 +203,18 @@ internal fun PersonalAiApp(
                     onTest = onTestProviderConfig, onDelete = onDeleteProvider,
                     modifier = Modifier.padding(padding)
                 )
+                AppPage.Artifacts -> ArtifactsPage(
+                    files = artifacts, selectedPath = selectedArtifactPath,
+                    selectedContent = selectedArtifactContent, status = artifactStatus,
+                    onRefresh = onRefreshArtifacts, onNew = onNewArtifact,
+                    onOpen = onOpenArtifact, onSave = onSaveArtifact, onDelete = onDeleteArtifact,
+                    modifier = Modifier.padding(padding)
+                )
+                AppPage.Terminal -> TerminalPage(
+                    output = terminalOutput, workingDirectory = terminalWorkingDirectory,
+                    busy = terminalBusy, onRun = onRunTerminalCommand,
+                    onClear = onClearTerminalOutput, modifier = Modifier.padding(padding)
+                )
                 AppPage.Settings -> SettingsPage(
                     onSave = onSaveSettings, onProviders = onOpenProviders,
                     onMemory = { onPageChange(AppPage.Memory) },
@@ -254,6 +273,8 @@ private fun DrawerContent(
         Spacer(Modifier.height(12.dp))
         DrawerItem("Search chats", Icons.Default.Search, page == AppPage.Conversations) { onPageChange(AppPage.Conversations) }
         DrawerItem("Memory", Icons.Default.Memory, page == AppPage.Memory) { onPageChange(AppPage.Memory) }
+        DrawerItem("Artifacts & Canvas", Icons.Default.FolderOpen, page == AppPage.Artifacts) { onPageChange(AppPage.Artifacts) }
+        DrawerItem("Terminal", Icons.Default.Terminal, page == AppPage.Terminal) { onPageChange(AppPage.Terminal) }
         DrawerItem("Model providers", Icons.Default.Tune, page == AppPage.Providers) { onPageChange(AppPage.Providers) }
         DrawerItem("Settings", Icons.Default.Settings, page == AppPage.Settings) { onPageChange(AppPage.Settings) }
         HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))

@@ -14,7 +14,7 @@ jobs:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.head_branch == 'main' &&
-          startsWith(github.event.workflow_run.head_commit.message, 'release: publish Tavily search settings') }}
+          startsWith(github.event.workflow_run.head_commit.message, 'release: add workspace terminal and artifact canvas') }}
     runs-on: ubuntu-latest
     steps:
       - name: Download APKs from the successful test run
@@ -55,16 +55,16 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0-preview.2
+          tag_name: v0.2.0-preview.3
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Nimble v0.2.0 Preview 2
+          name: Nimble v0.2.0 Preview 3
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            ## Nimble — Preview 2
+            ## Nimble — Preview 3
 
-            Adds live Tavily web search to the Kotlin ReAct agent. Users provide their own Tavily API key in Settings; the app encrypts it with Android Keystore and sends it only to the Tavily Search API. The built-in calculator tool has been removed.
+            Adds an approval-gated, workspace-confined Android terminal tool for the Kotlin ReAct agent, plus an Artifacts & Canvas screen to browse, edit, save, and preview agent-created UTF-8 files. The UI terminal is available from navigation; agent terminal commands require per-command approval. Pipes, shell scripts, root, package installation, and paths outside the private workspace are disabled. Existing Tavily web search remains available.
 
             ### Downloads
             - **ARM64**: for most modern Android phones.

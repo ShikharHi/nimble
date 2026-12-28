@@ -61,6 +61,7 @@ import com.personalai.app.agent.model.AgentEvent
 import com.personalai.app.agent.model.AgentProvider
 import com.personalai.app.agent.model.AgentToolCall
 import com.personalai.app.agent.runtime.ToolApproval
+import com.personalai.app.agent.workspace.WorkspaceArtifact
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -80,7 +81,7 @@ import java.util.concurrent.Executors
 import org.json.JSONArray
 import org.json.JSONObject
 
-internal enum class AppPage { Chat, Conversations, Memory, Providers, Settings }
+internal enum class AppPage { Chat, Conversations, Memory, Providers, Artifacts, Terminal, Settings }
 internal data class UiMessage(val id: Long, val role: String, val content: String)
 internal data class ProviderDraft(
     val id: String,
@@ -144,6 +145,13 @@ class ComposeMainActivity : ComponentActivity() {
     private var clearMemoryConfirm by mutableStateOf(false)
     private var semanticSuggestionOpen by mutableStateOf(false)
     private var semanticSuggestionMessage by mutableStateOf("")
+    private var workspaceArtifacts by mutableStateOf(emptyList<WorkspaceArtifact>())
+    private var selectedArtifactPath by mutableStateOf("")
+    private var selectedArtifactContent by mutableStateOf("")
+    private var artifactStatus by mutableStateOf("")
+    private var terminalOutput by mutableStateOf("Nimble workspace terminal\nType help to see supported commands.\n")
+    private var terminalWorkingDirectory by mutableStateOf(".")
+    private var terminalBusy by mutableStateOf(false)
     private var hasBeenDestroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -210,7 +218,14 @@ class ComposeMainActivity : ComponentActivity() {
                     drawerOpen = drawerOpen,
                     lightTheme = lightTheme,
                     onDrawerChange = { drawerOpen = it },
-                    onPageChange = { page = it; drawerOpen = false; refreshChats(); if (it == AppPage.Providers) refreshProviderState(); if (it == AppPage.Memory) { refreshMemoryState(); refreshMemoryStatus() } },
+                    onPageChange = {
+                        page = it
+                        drawerOpen = false
+                        refreshChats()
+                        if (it == AppPage.Providers) refreshProviderState()
+                        if (it == AppPage.Memory) { refreshMemoryState(); refreshMemoryStatus() }
+                        if (it == AppPage.Artifacts) refreshArtifacts()
+                    },
                     onNewChat = { createNewChat() },
                     onOpenConversation = { openConversation(it) },
                     onSend = { sendMessage(it) },
@@ -256,6 +271,20 @@ class ComposeMainActivity : ComponentActivity() {
                     onShareConversation = { exportConversation(it) },
                     onSearchQuery = { query -> db.searchMessageResults(query) },
                     onRefreshMemoryStatus = { refreshMemoryStatus() },
+                    artifacts = workspaceArtifacts,
+                    selectedArtifactPath = selectedArtifactPath,
+                    selectedArtifactContent = selectedArtifactContent,
+                    artifactStatus = artifactStatus,
+                    onRefreshArtifacts = { refreshArtifacts() },
+                    onNewArtifact = { selectedArtifactPath = ""; selectedArtifactContent = ""; artifactStatus = "" },
+                    onOpenArtifact = { openArtifact(it) },
+                    onSaveArtifact = { path, content -> saveArtifact(path, content) },
+                    onDeleteArtifact = { deleteArtifact(it) },
+                    terminalOutput = terminalOutput,
+                    terminalWorkingDirectory = terminalWorkingDirectory,
+                    terminalBusy = terminalBusy,
+                    onRunTerminalCommand = { command, directory -> runTerminalCommand(command, directory) },
+                    onClearTerminalOutput = { terminalOutput = "Nimble workspace terminal\nType help to see supported commands.\n" },
                     providerDraft = providerDraft,
                     onDismissProvider = { providerDraft = null },
                     onSaveProvider = { saveProvider(it) },
@@ -294,6 +323,8 @@ class ComposeMainActivity : ComponentActivity() {
         AppPage.Conversations -> "Your conversations"
         AppPage.Memory -> "Memory"
         AppPage.Providers -> "Model providers"
+        AppPage.Artifacts -> "Artifacts & Canvas"
+        AppPage.Terminal -> "Terminal"
         AppPage.Settings -> "Settings"
     }
 
@@ -336,6 +367,105 @@ class ComposeMainActivity : ComponentActivity() {
         if (pendingSearchMessageId > 0L) scrollTargetMessageId = pendingSearchMessageId
         pendingSearchMessageId = -1L
         refreshChats()
+    }
+
+    private fun refreshArtifacts() {
+        if (!::agentBackend.isInitialized) return
+        background.execute {
+            val result = runCatching { agentBackend.workspace.artifacts("default") }
+            runOnUiThread {
+                if (hasBeenDestroyed || isDestroyed) return@runOnUiThread
+                result.onSuccess { workspaceArtifacts = it }
+                    .onFailure { artifactStatus = "Could not load artifacts: " + (it.message ?: "unknown error") }
+            }
+        }
+    }
+
+    private fun openArtifact(path: String) {
+        if (path.isBlank()) {
+            selectedArtifactPath = ""
+            selectedArtifactContent = ""
+            artifactStatus = ""
+            return
+        }
+        selectedArtifactPath = path
+        selectedArtifactContent = ""
+        artifactStatus = "Opening $path…"
+        background.execute {
+            val result = runCatching { agentBackend.workspace.read("default", path, 256 * 1024) }
+            runOnUiThread {
+                if (hasBeenDestroyed || isDestroyed) return@runOnUiThread
+                result.onSuccess {
+                    selectedArtifactContent = it
+                    artifactStatus = "Opened $path"
+                }.onFailure {
+                    artifactStatus = "Could not open file: " + (it.message ?: "unknown error")
+                }
+            }
+        }
+    }
+
+    private fun saveArtifact(path: String, content: String) {
+        if (path.isBlank()) {
+            artifactStatus = "Enter a file path first."
+            return
+        }
+        artifactStatus = "Saving $path…"
+        background.execute {
+            val result = runCatching { agentBackend.workspace.write("default", path, content) }
+            runOnUiThread {
+                if (hasBeenDestroyed || isDestroyed) return@runOnUiThread
+                result.onSuccess {
+                    selectedArtifactPath = path
+                    selectedArtifactContent = content
+                    artifactStatus = it
+                    refreshArtifacts()
+                }.onFailure {
+                    artifactStatus = "Could not save artifact: " + (it.message ?: "unknown error")
+                }
+            }
+        }
+    }
+
+    private fun deleteArtifact(path: String) {
+        background.execute {
+            val result = runCatching { agentBackend.workspace.deleteFile("default", path) }
+            runOnUiThread {
+                if (hasBeenDestroyed || isDestroyed) return@runOnUiThread
+                result.onSuccess {
+                    selectedArtifactPath = ""
+                    selectedArtifactContent = ""
+                    artifactStatus = it
+                    refreshArtifacts()
+                }.onFailure {
+                    artifactStatus = "Could not delete artifact: " + (it.message ?: "unknown error")
+                }
+            }
+        }
+    }
+
+    private fun runTerminalCommand(command: String, directory: String) {
+        if (terminalBusy || command.isBlank()) return
+        terminalBusy = true
+        terminalOutput = (terminalOutput + "\n$ " + command + "\n").takeLast(24_000)
+        lifecycleScope.launch(Dispatchers.IO) {
+            val result = runCatching {
+                agentBackend.terminal.execute("default", command, directory.ifBlank { "." })
+            }
+            withContext(Dispatchers.Main) {
+                if (hasBeenDestroyed || isDestroyed) return@withContext
+                terminalBusy = false
+                result.onSuccess { terminalResult ->
+                    terminalWorkingDirectory = terminalResult.workingDirectory
+                    terminalOutput = (terminalOutput +
+                        terminalResult.output +
+                        "\n[exit " + terminalResult.exitCode + "]\n").takeLast(24_000)
+                    refreshArtifacts()
+                }.onFailure { error ->
+                    terminalOutput = (terminalOutput + "[error] " + (error.message ?: "Command failed.") + "\n").takeLast(24_000)
+                }
+            }
+        }
     }
 
     private fun createNewChat() {
@@ -466,7 +596,12 @@ class ComposeMainActivity : ComponentActivity() {
                             is AgentEvent.ToolRequested -> statusText = "Preparing " + event.call.name + "…"
                             is AgentEvent.AwaitingApproval -> statusText = "Waiting for your approval · " + event.call.name
                             is AgentEvent.ToolStarted -> statusText = "Using " + event.call.name + "…"
-                            is AgentEvent.ToolCompleted -> statusText = "Finished " + event.call.name
+                            is AgentEvent.ToolCompleted -> {
+                                statusText = "Finished " + event.call.name
+                                if (event.call.name in setOf("workspace_write", "workspace_mkdir", "terminal_exec")) {
+                                    refreshArtifacts()
+                                }
+                            }
                             is AgentEvent.ToolFailed -> statusText = "Tool failed · " + event.call.name
                             is AgentEvent.Completed -> statusText = ""
                             is AgentEvent.Failed -> statusText = "Task failed"
@@ -475,6 +610,7 @@ class ComposeMainActivity : ComponentActivity() {
                 })
                 withContext(Dispatchers.Main) {
                     db.addMessage(targetConversationId, "assistant", result.answer)
+                    refreshArtifacts()
                     if (conversationId == targetConversationId) refreshMessages()
                     refreshChats()
                     isPreparing = false
