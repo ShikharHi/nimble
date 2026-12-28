@@ -815,7 +815,7 @@ public final class MainActivity extends Activity {
                 getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true),
                 getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false),
                 embeddingEngine.isInstalled(),
-                getPreferences(MODE_PRIVATE).getString("memory_status", "idle"),
+                "Memory is ready.",
                 memoryListView, new MemoryScreen.Listener() {
                     @Override public void onBack() {
                         memoryScreenVisible = false;
