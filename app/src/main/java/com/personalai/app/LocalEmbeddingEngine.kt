@@ -123,10 +123,11 @@ class LocalEmbeddingEngine(context: Context) : AutoCloseable {
         val mask = LongArray(MAX_TOKENS) { index -> if (ids[index] == activeTokenizer.padId.toLong()) 0L else 1L }
         val segments = LongArray(MAX_TOKENS)
         val inputInfo = activeSession.inputInfo
+        val env = environment ?: OrtEnvironment.getEnvironment().also { environment = it }
         val inputs = linkedMapOf<String, OnnxTensor>()
         try {
             require("input_ids" in inputInfo) { "Embedding model is missing input_ids." }
-            inputs["input_ids"] = OnnxTensor.createTensor(environment, directLongBuffer(ids), longArrayOf(1, MAX_TOKENS.toLong()))
+            inputs["input_ids"] = OnnxTensor.createTensor(env, directLongBuffer(ids), longArrayOf(1, MAX_TOKENS.toLong()))
             if ("attention_mask" in inputInfo) {
                 inputs["attention_mask"] = OnnxTensor.createTensor(environment, directLongBuffer(mask), longArrayOf(1, MAX_TOKENS.toLong()))
             }
@@ -229,7 +230,7 @@ class LocalEmbeddingEngine(context: Context) : AutoCloseable {
         private const val MAX_TOKENS = 256
         private val TOKEN_PATTERN = Regex("[\\p{L}\\p{N}]+|[^\\s\\p{L}\\p{N}]")
 
-        private fun directLongBuffer(values: LongArray): LongBuffer {
+        @JvmStatic fun directLongBuffer(values: LongArray): LongBuffer {
             val bytes = ByteBuffer.allocateDirect(values.size * Long.SIZE_BYTES).order(ByteOrder.nativeOrder())
             return bytes.asLongBuffer().apply { put(values); rewind() }
         }
