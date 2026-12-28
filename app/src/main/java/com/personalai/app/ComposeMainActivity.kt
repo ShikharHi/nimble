@@ -165,7 +165,7 @@ class ComposeMainActivity : ComponentActivity() {
         )
         refreshProviderState()
         refreshMemoryState()
-        agentBackend = AgentBackend(this, ToolApproval { call -> requestToolApproval(call) })
+        agentBackend = AgentBackend(this, db, ToolApproval { call -> requestToolApproval(call) })
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
         refreshChats()
