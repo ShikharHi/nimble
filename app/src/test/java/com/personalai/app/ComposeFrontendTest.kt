@@ -42,6 +42,31 @@ class ComposeFrontendTest {
     }
 
     @Test
+    fun streamingMessageUsesConfiguredAssistantName() {
+        composeRule.setContent {
+            PersonalAiComposeTheme(lightTheme = false) {
+                ChatPage(
+                    messages = emptyList(),
+                    isStreaming = true,
+                    streamText = "",
+                    isPreparing = false,
+                    assistantName = "Nova",
+                    statusText = "",
+                    inlineError = "",
+                    onPrompt = {},
+                    onCopyMessage = {},
+                    onRegenerateMessage = {},
+                    onEditMessage = { _, _ -> },
+                    scrollTargetMessageId = -1L,
+                    onSearchTargetConsumed = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Nova").assertIsDisplayed()
+    }
+
+    @Test
     fun providerScreenShowsEmptyState() {
         composeRule.setContent {
             PersonalAiComposeTheme(lightTheme = false) {
