@@ -126,7 +126,7 @@ public final class ResponsiveWidthsTest {
         int width = activity.getResources().getDisplayMetrics().widthPixels;
         int height = activity.getResources().getDisplayMetrics().heightPixels;
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST));
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, width, view.getMeasuredHeight());
         assertTrue(view.getMeasuredWidth() <= width);
         if (view instanceof ViewGroup) {
