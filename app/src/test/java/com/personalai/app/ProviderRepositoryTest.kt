@@ -22,13 +22,13 @@ class ProviderRepositoryTest {
  @After fun tearDown() { if(::database.isInitialized) database.close(); RuntimeEnvironment.getApplication().deleteDatabase("personal_ai.db") }
  @Test fun savesProfileAndPersistsActiveSelection() {
   val config=ApiConfig().apply { id="provider-one"; name="Local test provider"; baseUrl="http://127.0.0.1:11434/v1"; model="test-model"; token="" }
-  repository.save(config); repository.setActiveId(config.id)
+  repository.save(config); repository.setActiveId(config.id!!)
   assertEquals("provider-one",repository.activeId()); assertEquals(1,repository.all().size)
-  assertEquals("Local test provider",repository.activeConfig().name); assertEquals("",repository.activeConfig().token)
+  assertEquals("Local test provider",repository.activeConfig()!!.name); assertEquals("",repository.activeConfig()!!.token)
  }
  @Test fun deletingActiveProviderRemovesProfileAndPointer() {
   val config=ApiConfig().apply { id="provider-two"; name="Disposable"; baseUrl="https://example.com/v1"; model="test-model"; token="" }
-  repository.save(config); repository.setActiveId(config.id); repository.delete(config.id)
+  repository.save(config); repository.setActiveId(config.id); repository.delete(config.id!!)
   assertEquals("",repository.activeId()); assertEquals(0,repository.all().size); assertNull(repository.activeConfig())
  }
 }
