@@ -32,8 +32,8 @@ import java.util.regex.Pattern;
  * Model weights are downloaded on demand, stored only in app-private storage,
  * verified with SHA-256, and never sent to a remote inference service.
  */
-final class LocalEmbeddingEngine implements AutoCloseable {
-    interface DownloadListener {
+public final class LocalEmbeddingEngine implements AutoCloseable {
+    public interface DownloadListener {
         void onProgress(int percent);
     }
 
@@ -55,7 +55,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
     private OrtSession session;
     private WordPieceTokenizer tokenizer;
 
-    LocalEmbeddingEngine(Context context) {
+    public LocalEmbeddingEngine(Context context) {
         this.context = context.getApplicationContext();
         File directory = new File(this.context.getNoBackupFilesDir(), "embedding-models");
         if (!directory.exists()) directory.mkdirs();
@@ -63,17 +63,17 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         vocabFile = new File(directory, "minilm-vocab.txt");
     }
 
-    synchronized boolean isInstalled() {
+    public synchronized boolean isInstalled() {
         return modelFile.isFile() && modelFile.length() > 1024 * 1024L
                 && vocabFile.isFile() && vocabFile.length() > 10000L;
     }
 
-    synchronized long installedBytes() {
+    public synchronized long installedBytes() {
         return (modelFile.isFile() ? modelFile.length() : 0)
                 + (vocabFile.isFile() ? vocabFile.length() : 0);
     }
 
-    synchronized void download(DownloadListener listener) throws Exception {
+    public synchronized void download(DownloadListener listener) throws Exception {
         File modelPart = new File(modelFile.getParentFile(), modelFile.getName() + ".part");
         File vocabPart = new File(vocabFile.getParentFile(), vocabFile.getName() + ".part");
         downloadFile(MODEL_URL, modelPart, listener, 0, 95);
@@ -101,7 +101,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         if (listener != null) listener.onProgress(100);
     }
 
-    synchronized void uninstall() {
+    public synchronized void uninstall() {
         closeSession();
         tokenizer = null;
         modelFile.delete();
@@ -147,7 +147,7 @@ final class LocalEmbeddingEngine implements AutoCloseable {
         }
     }
 
-    synchronized float[] embed(String text) throws Exception {
+    public synchronized float[] embed(String text) throws Exception {
         if (!isInstalled()) throw new IllegalStateException("The local embedding model is not installed.");
         ensureSession();
         long[] ids = tokenizer.encode(text, MAX_TOKENS);

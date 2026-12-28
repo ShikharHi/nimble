@@ -27,7 +27,7 @@ import static org.junit.Assert.assertTrue;
 public final class ResponsiveWidthsTest {
     @Test
     @Config(sdk = 28, qualifiers = "w360dp-h740dp")
-    public void chatAndConversationScreensMeasureAt360dp() {
+    public void chatAndConversationScreensMeasureAt360dp() throws Exception {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         ChatScreen chat = new ChatScreen(activity, 0xff212121, 0xff303030, 0xff424242,
                 0xffeeeeee, 0xffaaaaaa, 0xffeeeeee, new ChatScreen.Listener() {
@@ -55,7 +55,7 @@ public final class ResponsiveWidthsTest {
 
     @Test
     @Config(sdk = 28, qualifiers = "w393dp-h873dp")
-    public void settingsAndProvidersScreensMeasureAt393dp() {
+    public void settingsAndProvidersScreensMeasureAt393dp() throws Exception {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         SettingsScreen.Values values = new SettingsScreen.Values();
         values.assistantName = "Personal AI";
@@ -84,7 +84,7 @@ public final class ResponsiveWidthsTest {
 
     @Test
     @Config(sdk = 28, qualifiers = "w412dp-h915dp")
-    public void memoryScreenMeasuresAt412dp() {
+    public void memoryScreenMeasuresAt412dp() throws Exception {
         Activity activity = Robolectric.buildActivity(Activity.class).setup().get();
         MemoryListView list = new MemoryListView(activity, 0xff2a2a2a, 0xff424242,
                 0xffeeeeee, 0xffaaaaaa, 0xffeeeeee, 0xffdd8888,
@@ -121,16 +121,27 @@ public final class ResponsiveWidthsTest {
     private void assertFits(Activity activity, View view) {
         int width = activity.getResources().getDisplayMetrics().widthPixels;
         int height = activity.getResources().getDisplayMetrics().heightPixels;
+        activity.setContentView(view);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        View decor = activity.getWindow().getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        decor.layout(0, 0, width, height);
         view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
-                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.AT_MOST));
-        view.layout(0, 0, width, view.getMeasuredHeight());
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        view.layout(0, 0, width, height);
         assertTrue(view.getMeasuredWidth() <= width);
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                assertTrue(child.getMeasuredWidth() <= width);
-            }
+        assertDescendantsFit(view, width);
+    }
+
+    private void assertDescendantsFit(View view, int maxWidth) {
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            assertTrue(child.getMeasuredWidth() <= maxWidth);
+            assertDescendantsFit(child, maxWidth);
         }
     }
+
 }

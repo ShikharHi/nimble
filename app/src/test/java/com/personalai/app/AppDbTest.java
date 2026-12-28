@@ -257,4 +257,35 @@ public final class AppDbTest {
         assertFalse(db.setConversationEmbeddingForSummary(id, "Old summary", new float[]{1f, 0f}));
         assertTrue(db.conversationSummariesMissingEmbeddings().size() == 1);
     }
+    @Test public void messageSearchReturnsConversationAndMessageIds() {
+        String conversationId = db.createConversation();
+        db.addMessage(conversationId, "user", "A question about Android layout");
+        long targetId = db.addMessage(conversationId, "assistant", "Use compact responsive spacing.");
+        db.addMessage(conversationId, "user", "Thanks");
+
+        List<AppDb.SearchResult> results = db.searchMessageResults("responsive spacing");
+
+        assertEquals(1, results.size());
+        assertEquals(conversationId, results.get(0).conversationId);
+        assertEquals(targetId, results.get(0).messageId);
+        assertEquals("assistant", results.get(0).role);
+        assertTrue(results.get(0).content.contains("compact responsive spacing"));
+    }
+
+    @Test public void openingSearchResultLoadsNearbyConversationTurns() {
+        String conversationId = db.createConversation();
+        db.addMessage(conversationId, "user", "first");
+        db.addMessage(conversationId, "assistant", "second");
+        long targetId = db.addMessage(conversationId, "user", "third");
+        db.addMessage(conversationId, "assistant", "fourth");
+        db.addMessage(conversationId, "user", "fifth");
+
+        List<ChatMessage> window = db.messagesAroundMessage(conversationId, targetId, 1, 1);
+
+        assertEquals(3, window.size());
+        assertEquals("second", window.get(0).content);
+        assertEquals("third", window.get(1).content);
+        assertEquals("fourth", window.get(2).content);
+    }
+
 }

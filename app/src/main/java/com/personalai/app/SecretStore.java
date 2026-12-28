@@ -13,16 +13,16 @@ import javax.crypto.KeyGenerator;
 import javax.crypto.SecretKey;
 import javax.crypto.spec.GCMParameterSpec;
 
-final class SecretStore {
+public final class SecretStore {
     private static final String STORE = "secure_provider_tokens";
     private static final String KEY_ALIAS = "personal_ai_tokens_v1";
     private final SharedPreferences preferences;
 
-    SecretStore(Context context) {
+    public SecretStore(Context context) {
         preferences = context.getSharedPreferences(STORE, Context.MODE_PRIVATE);
     }
 
-    synchronized void put(String key, String value) throws Exception {
+    public synchronized void put(String key, String value) throws Exception {
         if (value == null || value.isEmpty()) {
             preferences.edit().remove(key).apply();
             return;
@@ -37,7 +37,7 @@ final class SecretStore {
         preferences.edit().putString(key, Base64.encodeToString(packed, Base64.NO_WRAP)).apply();
     }
 
-    synchronized String get(String key) throws Exception {
+    public synchronized String get(String key) throws Exception {
         String stored = preferences.getString(key, null);
         if (stored == null) return "";
         byte[] packed = Base64.decode(stored, Base64.NO_WRAP);
@@ -51,7 +51,7 @@ final class SecretStore {
         return new String(cipher.doFinal(encrypted), StandardCharsets.UTF_8);
     }
 
-    synchronized void remove(String key) {
+    public synchronized void remove(String key) {
         preferences.edit().remove(key).apply();
     }
 

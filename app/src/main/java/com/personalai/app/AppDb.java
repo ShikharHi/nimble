@@ -18,6 +18,23 @@ public final class AppDb extends SQLiteOpenHelper {
         public boolean pinned, archived;
         public long updatedAt;
     }
+    public static final class SearchResult {
+        public final long messageId;
+        public final String conversationId;
+        public final String conversationTitle;
+        public final String role;
+        public final String content;
+
+        SearchResult(long messageId, String conversationId, String conversationTitle,
+                     String role, String content) {
+            this.messageId = messageId;
+            this.conversationId = conversationId;
+            this.conversationTitle = conversationTitle;
+            this.role = role;
+            this.content = content;
+        }
+    }
+
     public static final class Memory {
         public long id;
         public String category, content, sourceId;
@@ -25,7 +42,7 @@ public final class AppDb extends SQLiteOpenHelper {
         public byte[] embedding;
     }
 
-    AppDb(Context context) { super(context, "personal_ai.db", null, 3); }
+    public AppDb(Context context) { super(context, "personal_ai.db", null, 3); }
 
     @Override public void onConfigure(SQLiteDatabase db) { db.setForeignKeyConstraintsEnabled(true); }
 
@@ -43,7 +60,7 @@ public final class AppDb extends SQLiteOpenHelper {
         if (oldVersion < 3) db.execSQL("ALTER TABLE conversations ADD COLUMN embedding BLOB");
     }
 
-    String createConversation() {
+    public String createConversation() {
         String id = UUID.randomUUID().toString();
         ContentValues values = new ContentValues();
         values.put("id", id); values.put("title", "New conversation"); values.put("updated_at", System.currentTimeMillis());
@@ -51,7 +68,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return id;
     }
 
-    List<Conversation> conversations(boolean includeArchived) {
+    public List<Conversation> conversations(boolean includeArchived) {
         ArrayList<Conversation> result = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("conversations", null, includeArchived ? null : "archived=0",
                 null, null, null, "pinned DESC, updated_at DESC")) {
@@ -69,7 +86,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return result;
     }
 
-    long addMessage(String conversationId, String role, String content) {
+    public long addMessage(String conversationId, String role, String content) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -100,7 +117,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return messageId;
     }
 
-    List<ChatMessage> messages(String conversationId, int limit) {
+    public List<ChatMessage> messages(String conversationId, int limit) {
         ArrayList<ChatMessage> result = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT id,role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
@@ -108,6 +125,32 @@ public final class AppDb extends SQLiteOpenHelper {
             while (c.moveToNext()) {
                 ChatMessage item = new ChatMessage(c.getString(1), c.getString(2));
                 item.id = c.getLong(0); item.createdAt = c.getLong(3); result.add(0, item);
+            }
+        }
+        return result;
+    }
+
+    public List<ChatMessage> messagesAroundMessage(String conversationId, long messageId,
+                                                    int before, int after) {
+        int count;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM messages WHERE conversation_id=? AND id<=?",
+                new String[]{conversationId, Long.toString(messageId)})) {
+            count = cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+        if (count == 0) return messages(conversationId, Math.max(1, before + after + 1));
+        int limit = Math.max(1, before + after + 1);
+        int offset = Math.max(0, count - Math.max(0, before) - 1);
+        ArrayList<ChatMessage> result = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT id,role,content,created_at FROM messages WHERE conversation_id=? "
+                        + "ORDER BY id ASC LIMIT ? OFFSET ?",
+                new String[]{conversationId, Integer.toString(limit), Integer.toString(offset)})) {
+            while (cursor.moveToNext()) {
+                ChatMessage message = new ChatMessage(cursor.getString(1), cursor.getString(2));
+                message.id = cursor.getLong(0);
+                message.createdAt = cursor.getLong(3);
+                result.add(message);
             }
         }
         return result;
@@ -130,7 +173,7 @@ public final class AppDb extends SQLiteOpenHelper {
                 "id=(SELECT id FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1)",
                 new String[]{conversationId});
     }
-    boolean editUserMessageAndDeleteFollowing(String conversationId, long messageId, String content) {
+    public boolean editUserMessageAndDeleteFollowing(String conversationId, long messageId, String content) {
         if (content == null || content.trim().isEmpty()) return false;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
@@ -168,7 +211,7 @@ public final class AppDb extends SQLiteOpenHelper {
         }
     }
 
-    boolean removeAssistantMessageAndFollowing(String conversationId, long messageId) {
+    public boolean removeAssistantMessageAndFollowing(String conversationId, long messageId) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -216,7 +259,7 @@ public final class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().update("conversations", values, "id=?", new String[]{conversationId});
     }
 
-    List<String[]> conversationSummariesMissingEmbeddings() {
+    public List<String[]> conversationSummariesMissingEmbeddings() {
         ArrayList<String[]> result = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT id,summary FROM conversations WHERE summary IS NOT NULL AND summary<>'' AND embedding IS NULL",
@@ -235,7 +278,7 @@ public final class AppDb extends SQLiteOpenHelper {
         getWritableDatabase().update("conversations", values, "id=?", new String[]{conversationId});
     }
 
-    boolean setConversationEmbeddingForSummary(String conversationId, String expectedSummary, float[] vector) {
+    public boolean setConversationEmbeddingForSummary(String conversationId, String expectedSummary, float[] vector) {
         if (vector == null || vector.length == 0) return false;
         ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (float value : vector) bytes.putFloat(value);
@@ -245,7 +288,7 @@ public final class AppDb extends SQLiteOpenHelper {
                 new String[]{conversationId, expectedSummary}) > 0;
     }
 
-    String relevantConversationSummaries(String prompt, float[] queryEmbedding) {
+    public String relevantConversationSummaries(String prompt, float[] queryEmbedding) {
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         final java.util.ArrayList<String> matches = new java.util.ArrayList<>();
         final java.util.ArrayList<Float> scores = new java.util.ArrayList<>();
@@ -284,7 +327,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return result.toString();
     }
 
-    String searchMessagesAcrossConversations(String prompt, String excludedConversationId, int limit) {
+    public String searchMessagesAcrossConversations(String prompt, String excludedConversationId, int limit) {
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         if (queryTokens.isEmpty() || limit <= 0) return "";
         final java.util.ArrayList<String> candidates = new java.util.ArrayList<>();
@@ -321,39 +364,39 @@ public final class AppDb extends SQLiteOpenHelper {
         return result.toString();
     }
 
-    String summary(String conversationId) {
+    public String summary(String conversationId) {
         try (Cursor c = getReadableDatabase().query("conversations", new String[]{"summary"}, "id=?",
                 new String[]{conversationId}, null, null, null)) { return c.moveToFirst() ? c.getString(0) : ""; }
     }
 
-    String conversationTitle(String id) {
+    public String conversationTitle(String id) {
         try (Cursor c = getReadableDatabase().query("conversations", new String[]{"title"}, "id=?",
                 new String[]{id}, null, null, null)) {
             return c.moveToFirst() ? c.getString(0) : "";
         }
     }
 
-    void rename(String id, String title) {
+    public void rename(String id, String title) {
         ContentValues v = new ContentValues(); v.put("title", title);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void togglePin(String id, boolean pin) {
+    public void togglePin(String id, boolean pin) {
         ContentValues v = new ContentValues(); v.put("pinned", pin ? 1 : 0);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void archive(String id) {
+    public void archive(String id) {
         ContentValues v = new ContentValues(); v.put("archived", 1);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void unarchive(String id) {
+    public void unarchive(String id) {
         ContentValues v = new ContentValues(); v.put("archived", 0);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void deleteConversation(String id) {
+    public void deleteConversation(String id) {
         // The messages table has ON DELETE CASCADE; deleting the parent row is atomic.
         getWritableDatabase().delete("conversations", "id=?", new String[]{id});
     }
-    List<Memory> memories(String query) {
+    public List<Memory> memories(String query) {
         ArrayList<Memory> result = new ArrayList<>();
         String selection = query == null || query.trim().isEmpty() ? null : "content LIKE ?";
         String[] args = selection == null ? null : new String[]{"%" + query.trim() + "%"};
@@ -371,7 +414,7 @@ public final class AppDb extends SQLiteOpenHelper {
         }
         return result;
     }
-    boolean saveMemory(String category, String content, String sourceId) {
+    public boolean saveMemory(String category, String content, String sourceId) {
         if (content == null || content.trim().isEmpty()) return false;
         String cleanContent = content.trim();
         if (cleanContent.length() > 500) cleanContent = cleanContent.substring(0, 500).trim();
@@ -400,18 +443,18 @@ public final class AppDb extends SQLiteOpenHelper {
             db.endTransaction();
         }
     }
-    void updateMemory(long id, String category, String content) {
+    public void updateMemory(long id, String category, String content) {
         ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content);
         v.putNull("embedding");
         v.put("updated_at", System.currentTimeMillis());
         getWritableDatabase().update("memories", v, "id=?", new String[]{Long.toString(id)});
     }
-    void toggleMemoryPin(long id, boolean pin) {
+    public void toggleMemoryPin(long id, boolean pin) {
         ContentValues v = new ContentValues(); v.put("pinned", pin ? 1 : 0);
         getWritableDatabase().update("memories", v, "id=?", new String[]{Long.toString(id)});
     }
-    void deleteMemory(long id) { getWritableDatabase().delete("memories", "id=?", new String[]{Long.toString(id)}); }
-    void clearAllMemory() {
+    public void deleteMemory(long id) { getWritableDatabase().delete("memories", "id=?", new String[]{Long.toString(id)}); }
+    public void clearAllMemory() {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -427,26 +470,26 @@ public final class AppDb extends SQLiteOpenHelper {
     }
 
     void clearMemories() { getWritableDatabase().delete("memories", null, null); }
-    long findMemoryId(String content, String sourceId) {
+    public long findMemoryId(String content, String sourceId) {
         try (Cursor c = getReadableDatabase().query("memories", new String[]{"id"}, "content=? AND source_id=?",
                 new String[]{content, sourceId == null ? "" : sourceId}, null, null, "id DESC", "1")) {
             return c.moveToFirst() ? c.getLong(0) : -1L;
         }
     }
 
-    void clearMemoryEmbeddings() {
+    public void clearMemoryEmbeddings() {
         ContentValues values = new ContentValues();
         values.putNull("embedding");
         getWritableDatabase().update("memories", values, null, null);
     }
 
-    void clearConversationEmbeddings() {
+    public void clearConversationEmbeddings() {
         ContentValues values = new ContentValues();
         values.putNull("embedding");
         getWritableDatabase().update("conversations", values, null, null);
     }
 
-    boolean setMemoryEmbeddingForContent(long memoryId, String expectedContent, float[] vector) {
+    public boolean setMemoryEmbeddingForContent(long memoryId, String expectedContent, float[] vector) {
         if (vector == null || vector.length == 0) return false;
         ByteBuffer bytes = ByteBuffer.allocate(vector.length * 4).order(ByteOrder.LITTLE_ENDIAN);
         for (float value : vector) bytes.putFloat(value);
@@ -481,7 +524,7 @@ public final class AppDb extends SQLiteOpenHelper {
 
     String relevantMemories(String prompt) { return relevantMemories(prompt, null); }
 
-    String relevantMemories(String prompt, float[] queryEmbedding) {
+    public String relevantMemories(String prompt, float[] queryEmbedding) {
         List<Memory> all = memories(null);
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         ArrayList<Memory> ranked = new ArrayList<>();
@@ -514,17 +557,30 @@ public final class AppDb extends SQLiteOpenHelper {
         }
         return result.toString();
     }
-    List<String> searchMessages(String query) {
+    public List<String> searchMessages(String query) {
         ArrayList<String> rows = new ArrayList<>();
-        if (query == null || query.trim().isEmpty()) return rows;
-        try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT c.title,m.content FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.content LIKE ? ORDER BY m.id DESC LIMIT 40",
-                new String[]{"%" + query.trim() + "%"})) {
-            while (c.moveToNext()) rows.add(c.getString(0) + "\n" + c.getString(1));
+        for (SearchResult result : searchMessageResults(query)) {
+            rows.add(result.conversationTitle + "\\n" + result.content);
         }
         return rows;
     }
-    List<ApiConfig> providers() {
+
+    public List<SearchResult> searchMessageResults(String query) {
+        ArrayList<SearchResult> rows = new ArrayList<>();
+        if (query == null || query.trim().isEmpty()) return rows;
+        try (Cursor c = getReadableDatabase().rawQuery(
+                "SELECT m.id,m.conversation_id,c.title,m.role,m.content FROM messages m "
+                        + "JOIN conversations c ON c.id=m.conversation_id "
+                        + "WHERE m.content LIKE ? ORDER BY m.id DESC LIMIT 40",
+                new String[]{"%" + query.trim() + "%"})) {
+            while (c.moveToNext()) {
+                rows.add(new SearchResult(c.getLong(0), c.getString(1), c.getString(2),
+                        c.getString(3), c.getString(4)));
+            }
+        }
+        return rows;
+    }
+    public List<ApiConfig> providers() {
         ArrayList<ApiConfig> result = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("providers", new String[]{"config_json"}, null, null, null, null, "rowid")) {
             while (c.moveToNext()) {
@@ -536,9 +592,9 @@ public final class AppDb extends SQLiteOpenHelper {
         }
         return result;
     }
-    void saveProvider(ApiConfig config) throws Exception {
+    public void saveProvider(ApiConfig config) throws Exception {
         ContentValues v = new ContentValues(); v.put("id", config.id); v.put("config_json", config.toJson(false).toString());
         getWritableDatabase().insertWithOnConflict("providers", null, v, SQLiteDatabase.CONFLICT_REPLACE);
     }
-    void deleteProvider(String id) { getWritableDatabase().delete("providers", "id=?", new String[]{id}); }
+    public void deleteProvider(String id) { getWritableDatabase().delete("providers", "id=?", new String[]{id}); }
 }

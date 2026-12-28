@@ -6,12 +6,12 @@ import org.json.JSONObject;
 import java.util.ArrayList;
 import java.util.List;
 
-final class ContextBuilder {
-    static JSONArray build(ApiConfig config, String memory, String summary, List<ChatMessage> history) throws Exception {
+public final class ContextBuilder {
+    public static JSONArray build(ApiConfig config, String memory, String summary, List<ChatMessage> history) throws Exception {
         return build(config, memory, "", summary, history);
     }
 
-    static JSONArray build(ApiConfig config, String memory, String episodic, String summary,
+    public static JSONArray build(ApiConfig config, String memory, String episodic, String summary,
                            List<ChatMessage> history) throws Exception {
         int contextLimit = Math.max(512, config.contextWindow);
         int outputReserve = Math.min(Math.max(1, config.maxTokens), contextLimit / 2);
