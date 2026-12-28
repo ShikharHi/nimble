@@ -43,7 +43,7 @@ public final class AppDb extends SQLiteOpenHelper {
         if (oldVersion < 3) db.execSQL("ALTER TABLE conversations ADD COLUMN embedding BLOB");
     }
 
-    String createConversation() {
+    public String createConversation() {
         String id = UUID.randomUUID().toString();
         ContentValues values = new ContentValues();
         values.put("id", id); values.put("title", "New conversation"); values.put("updated_at", System.currentTimeMillis());
@@ -51,7 +51,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return id;
     }
 
-    List<Conversation> conversations(boolean includeArchived) {
+    public List<Conversation> conversations(boolean includeArchived) {
         ArrayList<Conversation> result = new ArrayList<>();
         try (Cursor c = getReadableDatabase().query("conversations", null, includeArchived ? null : "archived=0",
                 null, null, null, "pinned DESC, updated_at DESC")) {
@@ -168,7 +168,7 @@ public final class AppDb extends SQLiteOpenHelper {
         }
     }
 
-    boolean removeAssistantMessageAndFollowing(String conversationId, long messageId) {
+    public boolean removeAssistantMessageAndFollowing(String conversationId, long messageId) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -333,23 +333,23 @@ public final class AppDb extends SQLiteOpenHelper {
         }
     }
 
-    void rename(String id, String title) {
+    public void rename(String id, String title) {
         ContentValues v = new ContentValues(); v.put("title", title);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void togglePin(String id, boolean pin) {
+    public void togglePin(String id, boolean pin) {
         ContentValues v = new ContentValues(); v.put("pinned", pin ? 1 : 0);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void archive(String id) {
+    public void archive(String id) {
         ContentValues v = new ContentValues(); v.put("archived", 1);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void unarchive(String id) {
+    public void unarchive(String id) {
         ContentValues v = new ContentValues(); v.put("archived", 0);
         getWritableDatabase().update("conversations", v, "id=?", new String[]{id});
     }
-    void deleteConversation(String id) {
+    public void deleteConversation(String id) {
         // The messages table has ON DELETE CASCADE; deleting the parent row is atomic.
         getWritableDatabase().delete("conversations", "id=?", new String[]{id});
     }
@@ -514,7 +514,7 @@ public final class AppDb extends SQLiteOpenHelper {
         }
         return result.toString();
     }
-    List<String> searchMessages(String query) {
+    public List<String> searchMessages(String query) {
         ArrayList<String> rows = new ArrayList<>();
         if (query == null || query.trim().isEmpty()) return rows;
         try (Cursor c = getReadableDatabase().rawQuery(
