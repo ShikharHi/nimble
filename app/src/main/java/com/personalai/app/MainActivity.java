@@ -56,11 +56,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private int BG = Color.rgb(18, 20, 23);
-    private int SURFACE = Color.rgb(29, 32, 37);
-    private int TEXT = Color.rgb(238, 240, 244);
-    private int MUTED = Color.rgb(157, 164, 175);
-    private int ACCENT = Color.rgb(150, 203, 184);
+    private int BG = Color.rgb(17, 19, 23);
+    private int SURFACE = Color.rgb(27, 30, 36);
+    private int SURFACE_HIGH = Color.rgb(34, 38, 46);
+    private int BORDER = Color.rgb(48, 53, 63);
+    private int USER_BUBBLE = Color.rgb(43, 51, 62);
+    private int TEXT = Color.rgb(244, 246, 249);
+    private int MUTED = Color.rgb(157, 166, 179);
+    private int ACCENT = Color.rgb(174, 226, 202);
     private AppDb db;
     private SecretStore secrets;
     private OpenAiClient api;
@@ -71,7 +74,7 @@ public final class MainActivity extends Activity {
     private ScrollView messageScroll;
     private EditText composer;
     private Button sendButton;
-    private TextView titleView, statusView;
+    private TextView titleView, subtitleView, statusView;
     private String conversationId;
     private String activeProviderId;
     private boolean generating;
@@ -86,6 +89,8 @@ public final class MainActivity extends Activity {
     private LinearLayout conversationList;
     private String conversationFilter = "All";
     private boolean settingsScreenVisible;
+    private boolean providerScreenVisible;
+    private boolean providerReturnToSettings;
     private boolean memoryReturnToSettings;
     private EditText memorySearchField;
     private LinearLayout memoryList;
@@ -112,16 +117,22 @@ public final class MainActivity extends Activity {
         boolean light = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
         if (light) {
             BG = Color.rgb(248, 249, 251);
-            SURFACE = Color.rgb(235, 238, 242);
-            TEXT = Color.rgb(28, 32, 38);
-            MUTED = Color.rgb(105, 113, 124);
-            ACCENT = Color.rgb(43, 116, 96);
+            SURFACE = Color.rgb(255, 255, 255);
+            SURFACE_HIGH = Color.rgb(241, 244, 247);
+            BORDER = Color.rgb(224, 228, 233);
+            USER_BUBBLE = Color.rgb(230, 239, 235);
+            TEXT = Color.rgb(27, 32, 38);
+            MUTED = Color.rgb(103, 112, 123);
+            ACCENT = Color.rgb(40, 112, 88);
         } else {
-            BG = Color.rgb(18, 20, 23);
-            SURFACE = Color.rgb(29, 32, 37);
-            TEXT = Color.rgb(238, 240, 244);
-            MUTED = Color.rgb(157, 164, 175);
-            ACCENT = Color.rgb(150, 203, 184);
+            BG = Color.rgb(17, 19, 23);
+            SURFACE = Color.rgb(27, 30, 36);
+            SURFACE_HIGH = Color.rgb(34, 38, 46);
+            BORDER = Color.rgb(48, 53, 63);
+            USER_BUBBLE = Color.rgb(43, 51, 62);
+            TEXT = Color.rgb(244, 246, 249);
+            MUTED = Color.rgb(157, 166, 179);
+            ACCENT = Color.rgb(174, 226, 202);
         }
         configureMarkdown();
     }
@@ -158,65 +169,103 @@ public final class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(14), dp(8), dp(14), dp(8));
+        root.setPadding(dp(12), dp(6), dp(12), dp(8));
         setContentView(root);
         applyRootInsets(root);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setOrientation(LinearLayout.HORIZONTAL);
-        titleView = text("Personal AI", 19, TEXT, true);
-        top.addView(titleView, new LinearLayout.LayoutParams(0, dp(48), 1));
-        top.addView(topButton("Chats", v -> showConversations()), wrap());
-        top.addView(topButton("Memory", v -> showMemories()), wrap());
-        top.addView(topButton("Settings", v -> showSettings()), wrap());
+        top.setPadding(0, 0, 0, dp(8));
+        Button menu = topButton("☰", v -> showConversations());
+        menu.setContentDescription("Open chats and navigation");
+        top.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        LinearLayout heading = new LinearLayout(this);
+        heading.setOrientation(LinearLayout.VERTICAL);
+        heading.setGravity(Gravity.CENTER_VERTICAL);
+        heading.setPadding(dp(10), 0, dp(4), 0);
+        titleView = text("New chat", 16, TEXT, true);
+        subtitleView = text(activeProviderSummary(), 11, MUTED, false);
+        subtitleView.setMaxLines(1);
+        subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        heading.addView(titleView);
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
+        subtitleParams.topMargin = dp(2);
+        heading.addView(subtitleView, subtitleParams);
+        top.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
+
+        Button newChat = topButton("＋", v -> {
+            if (generating || preparingRequest) { toast("Finish the current response before starting a new chat."); return; }
+            conversationId = db.createConversation();
+            buildChat();
+            refreshMessages();
+        });
+        newChat.setTextSize(21);
+        newChat.setContentDescription("New chat");
+        top.addView(newChat, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
+        Button more = topButton("···", v -> showQuickMenu());
+        more.setTextSize(18);
+        more.setContentDescription("More options");
+        LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(dp(44), dp(44));
+        moreParams.leftMargin = dp(6);
+        top.addView(more, moreParams);
         root.addView(top);
 
-        statusView = text("", 12, MUTED, false);
-        root.addView(statusView, new LinearLayout.LayoutParams(-1, dp(20)));
+        statusView = text("", 11, MUTED, false);
+        statusView.setPadding(dp(4), 0, dp(4), dp(5));
+        root.addView(statusView, new LinearLayout.LayoutParams(-1, dp(22)));
 
         messageScroll = new ScrollView(this);
         messageScroll.setFillViewport(true);
+        messageScroll.setClipToPadding(false);
         messageScroll.setVerticalScrollBarEnabled(false);
         messageColumn = new LinearLayout(this);
         messageColumn.setOrientation(LinearLayout.VERTICAL);
-        messageColumn.setPadding(0, dp(8), 0, dp(12));
-        messageScroll.addView(messageColumn);
+        messageColumn.setPadding(dp(4), dp(8), dp(4), dp(20));
+        messageScroll.addView(messageColumn, new ScrollView.LayoutParams(-1, -2));
         root.addView(messageScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
-        LinearLayout entry = new LinearLayout(this);
-        entry.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
-        entry.setOrientation(LinearLayout.HORIZONTAL);
-        entry.setPadding(dp(10), dp(6), dp(6), dp(6));
-        entry.setBackground(round(SURFACE, 24));
+        LinearLayout composerShell = new LinearLayout(this);
+        composerShell.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
+        composerShell.setOrientation(LinearLayout.HORIZONTAL);
+        composerShell.setPadding(dp(12), dp(8), dp(7), dp(8));
+        composerShell.setBackground(roundStroke(SURFACE_HIGH, 25, BORDER));
         composer = new EditText(this);
         composer.setTextColor(TEXT);
         composer.setHintTextColor(MUTED);
-        composer.setHint("Message your AI");
+        composer.setHint("Message Personal AI");
         composer.setTextSize(16);
-        composer.setGravity(Gravity.TOP | Gravity.START);
+        composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         composer.setMinLines(1);
-        composer.setMaxLines(5);
+        composer.setMaxLines(6);
         composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setBackgroundColor(Color.TRANSPARENT);
-        entry.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+        composer.setPadding(dp(3), dp(7), dp(6), dp(7));
+        composerShell.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
+
         sendButton = new Button(this);
         sendButton.setText("↑");
-        sendButton.setTextSize(21);
+        sendButton.setTextSize(23);
         sendButton.setTextColor(BG);
+        sendButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
         sendButton.setAllCaps(false);
-        sendButton.setBackground(round(ACCENT, 20));
-        sendButton.setOnClickListener(v -> {
-            if (generating) stopGeneration(); else sendMessage();
-        });
-        entry.addView(sendButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        LinearLayout.LayoutParams entryParams = new LinearLayout.LayoutParams(-1, -2);
-        entryParams.bottomMargin = dp(4);
-        root.addView(entry, entryParams);
+        sendButton.setMinWidth(dp(44));
+        sendButton.setMinimumWidth(dp(44));
+        sendButton.setPadding(0, 0, 0, dp(2));
+        sendButton.setBackground(round(ACCENT, 18));
+        sendButton.setContentDescription("Send message");
+        sendButton.setOnClickListener(v -> { if (generating) stopGeneration(); else sendMessage(); });
+        composerShell.addView(sendButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
+        composerParams.topMargin = dp(8);
+        root.addView(composerShell, composerParams);
 
-        TextView privacy = text("Your chats stay on this device unless sent to your chosen provider.", 11, MUTED, false);
+        TextView privacy = text("Saved on this device · Requests go to your selected provider", 10, MUTED, false);
         privacy.setGravity(Gravity.CENTER);
-        root.addView(privacy, new LinearLayout.LayoutParams(-1, dp(22)));
+        privacy.setPadding(0, dp(7), 0, 0);
+        root.addView(privacy, new LinearLayout.LayoutParams(-1, dp(24)));
         refreshTitle();
     }
 
@@ -416,12 +465,8 @@ public final class MainActivity extends Activity {
         if (messageColumn == null || conversationId == null) return;
         messageColumn.removeAllViews();
         List<ChatMessage> items = db.messages(conversationId, 160);
-        if (items.isEmpty()) {
-            TextView empty = text("A private space for your thoughts.\n\nConnect a model in Settings, then ask anything.", 17, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            messageColumn.addView(empty, new LinearLayout.LayoutParams(-1, -1));
-        }
-        for (ChatMessage item : items) {
+        if (items.isEmpty()) showEmptyState();
+        else for (ChatMessage item : items) {
             TextView view = addMessageBubble(item.role, item.content, item.createdAt, false);
             attachMessageActions(view, item.role, item.content, item.id);
         }
@@ -429,56 +474,148 @@ public final class MainActivity extends Activity {
         scrollToBottom();
     }
 
+    private void showEmptyState() {
+        LinearLayout welcome = new LinearLayout(this);
+        welcome.setOrientation(LinearLayout.VERTICAL);
+        welcome.setGravity(Gravity.CENTER_HORIZONTAL);
+        welcome.setPadding(dp(12), dp(28), dp(12), dp(28));
+        TextView mark = text("✦", 30, ACCENT, true);
+        mark.setGravity(Gravity.CENTER);
+        mark.setBackground(roundStroke(SURFACE_HIGH, 24, BORDER));
+        welcome.addView(mark, new LinearLayout.LayoutParams(dp(58), dp(58)));
+        TextView heading = text("What can I help with?", 25, TEXT, true);
+        heading.setGravity(Gravity.CENTER);
+        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
+        headingParams.topMargin = dp(22);
+        welcome.addView(heading, headingParams);
+        TextView subtitle = text("Ask a question, explore an idea, or get something done.", 14, MUTED, false);
+        subtitle.setGravity(Gravity.CENTER);
+        subtitle.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
+        subtitleParams.topMargin = dp(8);
+        subtitleParams.bottomMargin = dp(24);
+        welcome.addView(subtitle, subtitleParams);
+        addSuggestionRow(welcome, "Learn something", "Explain a topic clearly, with examples.",
+                "Write something", "Help me draft or improve a piece of writing.");
+        addSuggestionRow(welcome, "Build a plan", "Turn an idea into practical next steps.",
+                "Think it through", "Help me reason about a difficult problem.");
+        messageColumn.addView(welcome, new LinearLayout.LayoutParams(-1, -1));
+    }
+
+    private void addSuggestionRow(LinearLayout parent, String firstTitle, String firstText,
+                                  String secondTitle, String secondText) {
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
+        rowParams.bottomMargin = dp(10);
+        parent.addView(row, rowParams);
+        row.addView(suggestionCard(firstTitle, firstText), new LinearLayout.LayoutParams(0, -1, 1));
+        row.addView(new View(this), new LinearLayout.LayoutParams(dp(10), 1));
+        row.addView(suggestionCard(secondTitle, secondText), new LinearLayout.LayoutParams(0, -1, 1));
+    }
+
+    private View suggestionCard(String title, String description) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(13), dp(14), dp(13), dp(14));
+        card.setBackground(roundStroke(SURFACE, 16, BORDER));
+        card.addView(text(title, 14, TEXT, true));
+        TextView detail = text(description, 12, MUTED, false);
+        detail.setLineSpacing(dp(2), 1f);
+        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
+        detailParams.topMargin = dp(6);
+        card.addView(detail, detailParams);
+        card.setClickable(true);
+        card.setFocusable(true);
+        card.setOnClickListener(v -> {
+            if (composer != null) {
+                composer.setText(title + ": ");
+                composer.setSelection(composer.getText().length());
+                composer.requestFocus();
+                ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(composer, InputMethodManager.SHOW_IMPLICIT);
+            }
+        });
+        return card;
+    }
+
     private TextView addMessageBubble(String role, String content, long timestamp, boolean ignored) {
         boolean userMessage = "user".equals(role);
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(userMessage ? Gravity.END : Gravity.START);
-
+        row.setPadding(0, dp(8), 0, dp(8));
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, dp(7), 0, dp(7));
+        wrap.setPadding(0, dp(2), 0, dp(2));
 
         if (!userMessage) {
-            TextView label = text(getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI").toUpperCase(Locale.ROOT), 10, ACCENT, true);
-            label.setLetterSpacing(0.08f);
-            label.setPadding(0, 0, 0, dp(5));
-            wrap.addView(label);
+            LinearLayout identity = new LinearLayout(this);
+            identity.setOrientation(LinearLayout.HORIZONTAL);
+            identity.setGravity(Gravity.CENTER_VERTICAL);
+            TextView avatar = text("✦", 14, ACCENT, true);
+            avatar.setGravity(Gravity.CENTER);
+            avatar.setBackground(roundStroke(SURFACE_HIGH, 10, BORDER));
+            identity.addView(avatar, new LinearLayout.LayoutParams(dp(28), dp(28)));
+            TextView label = text(getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"), 13, TEXT, true);
+            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
+            labelParams.leftMargin = dp(9);
+            identity.addView(label, labelParams);
+            wrap.addView(identity);
         }
 
         TextView body = text(content, 16, TEXT, false);
         body.setTextIsSelectable(true);
         body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        body.setLineSpacing(dp(2), 1.0f);
+        body.setLineSpacing(dp(3), 1.02f);
+        body.setIncludeFontPadding(true);
         if (userMessage) {
-            body.setBackground(round(Color.rgb(43, 49, 57), 18));
-            body.setPadding(dp(14), dp(11), dp(14), dp(11));
+            body.setBackground(round(USER_BUBBLE, 20));
+            body.setPadding(dp(15), dp(12), dp(15), dp(12));
         } else {
             body.setBackgroundColor(Color.TRANSPARENT);
-            body.setPadding(0, dp(2), 0, dp(2));
+            body.setPadding(0, dp(11), 0, dp(2));
         }
         if (!content.isEmpty() && !userMessage && markdown != null) markdown.setMarkdown(body, content);
         else body.setText(content.isEmpty() ? " " : content);
         LinearLayout.LayoutParams bodyParams = userMessage
                 ? new LinearLayout.LayoutParams(-2, -2)
                 : new LinearLayout.LayoutParams(-1, -2);
-        if (userMessage) bodyParams.width = Math.min(dp(300), getResources().getDisplayMetrics().widthPixels - dp(70));
+        if (userMessage) bodyParams.width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(64));
         wrap.addView(body, bodyParams);
-
         TextView time = text(android.text.format.DateFormat.format("h:mm a", timestamp).toString(), 10, MUTED, false);
         time.setGravity(userMessage ? Gravity.END : Gravity.START);
-        time.setPadding(0, dp(3), 0, 0);
+        time.setPadding(0, dp(5), 0, 0);
         wrap.addView(time);
-
-        LinearLayout.LayoutParams wrapParams = userMessage
-                ? new LinearLayout.LayoutParams(-2, -2)
-                : new LinearLayout.LayoutParams(-1, -2);
-        row.addView(wrap, wrapParams);
+        row.addView(wrap, userMessage ? new LinearLayout.LayoutParams(-2, -2) : new LinearLayout.LayoutParams(-1, -2));
         messageColumn.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return body;
     }
 
     private void attachMessageActions(TextView anchor, String role, String content, long messageId) {
+        if ("assistant".equals(role) && messageId > 0 && anchor.getParent() instanceof LinearLayout) {
+            LinearLayout parent = (LinearLayout) anchor.getParent();
+            LinearLayout actions = new LinearLayout(this);
+            actions.setOrientation(LinearLayout.HORIZONTAL);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            actions.setPadding(0, dp(5), 0, 0);
+            TextView copy = text("⧉  Copy", 11, MUTED, true);
+            copy.setPadding(dp(8), dp(7), dp(12), dp(7));
+            copy.setBackground(roundStroke(SURFACE, 12, BORDER));
+            copy.setOnClickListener(v -> {
+                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
+                toast("Copied to clipboard");
+            });
+            actions.addView(copy);
+            TextView regenerate = text("↻  Regenerate", 11, MUTED, true);
+            regenerate.setPadding(dp(10), dp(7), dp(12), dp(7));
+            regenerate.setBackground(roundStroke(SURFACE, 12, BORDER));
+            LinearLayout.LayoutParams regenerateParams = new LinearLayout.LayoutParams(-2, -2);
+            regenerateParams.leftMargin = dp(8);
+            actions.addView(regenerate, regenerateParams);
+            regenerate.setOnClickListener(v -> regenerate(messageId));
+            parent.addView(actions);
+        }
         anchor.setOnLongClickListener(v -> {
             ArrayList<String> choices = new ArrayList<>();
             choices.add("Copy");
@@ -489,12 +626,9 @@ public final class MainActivity extends Activity {
                 if ("Copy".equals(action)) {
                     ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                     clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
-                    toast("Copied");
-                } else if ("Regenerate".equals(action)) {
-                    regenerate(messageId);
-                } else if ("Edit and resend".equals(action)) {
-                    editUserMessage(content, messageId);
-                }
+                    toast("Copied to clipboard");
+                } else if ("Regenerate".equals(action)) regenerate(messageId);
+                else if ("Edit and resend".equals(action)) editUserMessage(content, messageId);
             }).show();
             return true;
         });
@@ -551,56 +685,79 @@ public final class MainActivity extends Activity {
         conversationScreenVisible = true;
         memoryScreenVisible = false;
         settingsScreenVisible = false;
+        providerScreenVisible = false;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(16), dp(10), dp(16), dp(10));
+        root.setPadding(dp(14), dp(10), dp(14), dp(12));
         setContentView(root);
         applyRootInsets(root);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("‹", 32, TEXT, false);
-        back.setGravity(Gravity.CENTER);
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        back.setOnClickListener(v -> {
+        Button back = topButton("‹", v -> {
             conversationScreenVisible = false;
             buildChat();
             refreshMessages();
         });
-        header.addView(text("Chats", 23, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
-        header.addView(topButton("+ New", v -> {
+        back.setTextSize(24);
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        header.addView(text("Chats", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        Button create = primaryButton("+ New chat", v -> {
             conversationId = db.createConversation();
             conversationScreenVisible = false;
             buildChat();
             refreshMessages();
-        }), wrap());
+        });
+        header.addView(create, new LinearLayout.LayoutParams(-2, dp(42)));
         root.addView(header);
+
+        LinearLayout shortcutRow = new LinearLayout(this);
+        shortcutRow.setOrientation(LinearLayout.HORIZONTAL);
+        Button memoryShortcut = topButton("✦  Memory", v -> showMemories());
+        Button settingsShortcut = topButton("⚙  Settings", v -> showSettings());
+        shortcutRow.addView(memoryShortcut, new LinearLayout.LayoutParams(0, dp(42), 1));
+        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(42), 1);
+        settingsParams.leftMargin = dp(8);
+        shortcutRow.addView(settingsShortcut, settingsParams);
+        LinearLayout.LayoutParams shortcutsParams = new LinearLayout.LayoutParams(-1, -2);
+        shortcutsParams.topMargin = dp(8);
+        root.addView(shortcutRow, shortcutsParams);
 
         conversationSearchField = editField("", false);
         conversationSearchField.setHint("Search conversations");
-        root.addView(conversationSearchField, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(50));
+        searchParams.topMargin = dp(14);
+        root.addView(conversationSearchField, searchParams);
 
         HorizontalScrollView filterScroll = new HorizontalScrollView(this);
         filterScroll.setHorizontalScrollBarEnabled(false);
         LinearLayout filters = new LinearLayout(this);
+        filters.setGravity(Gravity.CENTER_VERTICAL);
         for (String filter : new String[]{"All", "Pinned", "Archived"}) {
             Button chip = topButton(filter, v -> {
                 conversationFilter = filter;
                 renderConversationList();
             });
-            chip.setTextColor(filter.equals(conversationFilter) ? ACCENT : MUTED);
-            filters.addView(chip, wrap());
+            boolean selected = filter.equals(conversationFilter);
+            chip.setTextColor(selected ? BG : TEXT);
+            chip.setBackground(selected ? round(ACCENT, 22) : roundStroke(SURFACE, 22, BORDER));
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, dp(38));
+            chipParams.rightMargin = dp(8);
+            filters.addView(chip, chipParams);
         }
         filterScroll.addView(filters);
-        root.addView(filterScroll);
+        LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, dp(44));
+        filterParams.topMargin = dp(10);
+        root.addView(filterScroll, filterParams);
 
-        root.addView(topButton("Search all messages", v -> showGlobalSearch()),
-                new LinearLayout.LayoutParams(-1, dp(42)));
+        root.addView(topButton("Search all messages  →", v -> showGlobalSearch()),
+                new LinearLayout.LayoutParams(-1, dp(44)));
 
         ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
         conversationList = column();
-        conversationList.setPadding(0, dp(8), 0, dp(18));
+        conversationList.setPadding(0, dp(12), 0, dp(18));
         scroll.addView(conversationList);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
         conversationSearchField.addTextChangedListener(new TextWatcher() {
@@ -623,19 +780,25 @@ public final class MainActivity extends Activity {
             if ("All".equals(conversationFilter) && item.archived) continue;
             if (!query.isEmpty() && !item.title.toLowerCase(Locale.ROOT).contains(query)) continue;
             shown++;
+
             LinearLayout row = new LinearLayout(this);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(10), dp(8), dp(10));
-            row.setBackground(round(SURFACE, 14));
+            row.setPadding(dp(14), dp(12), dp(8), dp(12));
+            row.setBackground(roundStroke(SURFACE, 16, BORDER));
             LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-            rowParams.bottomMargin = dp(8);
+            rowParams.bottomMargin = dp(9);
             conversationList.addView(row, rowParams);
 
-            LinearLayout details = column();
-            TextView title = text((item.pinned ? "★ " : "") + item.title, 15, TEXT, true);
-            details.addView(title);
+            LinearLayout details = new LinearLayout(this);
+            details.setOrientation(LinearLayout.VERTICAL);
+            TextView title = text((item.pinned ? "★  " : "") + item.title, 15, TEXT, true);
+            title.setMaxLines(1);
+            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
             TextView subtitle = text(item.archived ? "Archived conversation" : "Tap to continue", 11, MUTED, false);
-            details.addView(subtitle);
+            LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
+            subtitleParams.topMargin = dp(5);
+            details.addView(title);
+            details.addView(subtitle, subtitleParams);
             row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
             row.setOnClickListener(v -> {
                 if (item.archived) db.unarchive(item.id);
@@ -644,18 +807,16 @@ public final class MainActivity extends Activity {
                 buildChat();
                 refreshMessages();
             });
-            row.addView(topButton("⋯", v -> showConversationActions(item)), wrap());
-            row.setOnLongClickListener(v -> {
-                showConversationActions(item);
-                return true;
-            });
+            Button actions = topButton("···", v -> showConversationActions(item));
+            row.addView(actions, new LinearLayout.LayoutParams(dp(42), dp(40)));
+            row.setOnLongClickListener(v -> { showConversationActions(item); return true; });
         }
         if (shown == 0) {
-            TextView empty = text(query.isEmpty() ? "No conversations here yet." : "No conversations match this search.",
-                    15, MUTED, false);
+            TextView empty = text(query.isEmpty() ? "No conversations here yet.\nStart a new chat to see it here."
+                    : "No conversations match this search.", 14, MUTED, false);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(18), dp(40), dp(18), dp(40));
-            conversationList.addView(empty);
+            empty.setPadding(dp(22), dp(48), dp(22), dp(48));
+            conversationList.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         }
     }
 
@@ -732,40 +893,46 @@ public final class MainActivity extends Activity {
     }
 
     private void showMemories() {
-        memoryReturnToSettings = settingsScreenVisible;
+        memoryReturnToSettings = settingsScreenVisible || (providerScreenVisible && providerReturnToSettings);
         settingsScreenVisible = false;
+        providerScreenVisible = false;
         memoryScreenVisible = true;
+        conversationScreenVisible = false;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(16), dp(10), dp(16), dp(10));
+        root.setPadding(dp(14), dp(10), dp(14), dp(12));
         setContentView(root);
         applyRootInsets(root);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("‹", 32, TEXT, false);
-        back.setGravity(Gravity.CENTER);
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        back.setOnClickListener(v -> {
+        Button back = topButton("‹", v -> {
             memoryScreenVisible = false;
             if (memoryReturnToSettings) showSettings();
-            else {
-                buildChat();
-                refreshMessages();
-            }
+            else { buildChat(); refreshMessages(); }
         });
-        TextView heading = text("Memory", 23, TEXT, true);
-        header.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
-        header.addView(topButton("+ Add", v -> editMemory(null)), wrap());
+        back.setTextSize(24);
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        header.addView(text("Memory", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        header.addView(primaryButton("+ Add", v -> editMemory(null)), new LinearLayout.LayoutParams(-2, dp(42)));
         root.addView(header);
 
-        statusView = text("Your personal context, stored on this device.", 12, MUTED, false);
-        root.addView(statusView, new LinearLayout.LayoutParams(-1, dp(28)));
+        TextView intro = text("Your personal context, kept on this device.", 12, MUTED, false);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, dp(28));
+        introParams.topMargin = dp(2);
+        root.addView(intro, introParams);
+
+        statusView = text("Memory is ready.", 11, MUTED, false);
+        statusView.setPadding(dp(10), dp(8), dp(10), dp(8));
+        statusView.setBackground(roundStroke(SURFACE, 12, BORDER));
+        root.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
 
         memorySearchField = editField("", false);
         memorySearchField.setHint("Search saved memories");
-        root.addView(memorySearchField, new LinearLayout.LayoutParams(-1, dp(48)));
+        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(50));
+        searchParams.topMargin = dp(12);
+        root.addView(memorySearchField, searchParams);
 
         HorizontalScrollView categoriesScroll = new HorizontalScrollView(this);
         categoriesScroll.setHorizontalScrollBarEnabled(false);
@@ -777,32 +944,51 @@ public final class MainActivity extends Activity {
                 memoryCategoryFilter = category;
                 renderMemoryList();
             });
-            chip.setTextColor(category.equals(memoryCategoryFilter) ? ACCENT : MUTED);
-            categories.addView(chip, wrap());
+            boolean selected = category.equals(memoryCategoryFilter);
+            chip.setTextColor(selected ? BG : TEXT);
+            chip.setBackground(selected ? round(ACCENT, 22) : roundStroke(SURFACE, 22, BORDER));
+            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, dp(38));
+            chipParams.rightMargin = dp(8);
+            categories.addView(chip, chipParams);
         }
         categoriesScroll.addView(categories);
-        root.addView(categoriesScroll);
+        LinearLayout.LayoutParams categoryParams = new LinearLayout.LayoutParams(-1, dp(48));
+        categoryParams.topMargin = dp(6);
+        root.addView(categoriesScroll, categoryParams);
 
         LinearLayout controls = new LinearLayout(this);
         controls.setOrientation(LinearLayout.VERTICAL);
-        controls.setPadding(0, dp(4), 0, dp(8));
+        controls.setPadding(dp(14), dp(12), dp(14), dp(12));
+        controls.setBackground(roundStroke(SURFACE, 18, BORDER));
+        controls.addView(text("Memory settings", 14, TEXT, true));
+        TextView controlDescription = text("Choose what is saved and how it is recalled.", 11, MUTED, false);
+        LinearLayout.LayoutParams controlDescParams = new LinearLayout.LayoutParams(-1, -2);
+        controlDescParams.topMargin = dp(3);
+        controls.addView(controlDescription, controlDescParams);
+
         CheckBox recall = new CheckBox(this);
         recall.setText("Use saved memories in chat");
         recall.setTextColor(TEXT);
+        recall.setTextSize(14);
+        recall.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         recall.setChecked(getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true));
-        recall.setOnCheckedChangeListener((button, checked) ->
-                getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", checked).apply());
+        recall.setOnCheckedChangeListener((button, checked) -> getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", checked).apply());
         controls.addView(recall);
+
         CheckBox automatic = new CheckBox(this);
         automatic.setText("Automatically extract useful memories");
         automatic.setTextColor(TEXT);
+        automatic.setTextSize(14);
+        automatic.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         automatic.setChecked(getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true));
-        automatic.setOnCheckedChangeListener((button, checked) ->
-                getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", checked).apply());
+        automatic.setOnCheckedChangeListener((button, checked) -> getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", checked).apply());
         controls.addView(automatic);
+
         CheckBox semantic = new CheckBox(this);
         semantic.setText("Semantic retrieval (local model)");
         semantic.setTextColor(TEXT);
+        semantic.setTextSize(14);
+        semantic.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
         semantic.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false));
         semantic.setOnCheckedChangeListener((button, checked) -> {
             if (!checked) {
@@ -818,34 +1004,38 @@ public final class MainActivity extends Activity {
                         .setTitle("Install local semantic model?")
                         .setMessage("Download the quantized MiniLM embedding model (about 23 MB). It runs entirely on this phone. Keyword search works without this optional download.")
                         .setNegativeButton("Not now", null)
-                        .setPositiveButton("Download", (dialog, which) -> installEmbeddingModel())
-                        .show();
+                        .setPositiveButton("Download", (dialog, which) -> installEmbeddingModel()).show();
             }
         });
         controls.addView(semantic);
-        Button modelButton = topButton(embeddingEngine.isInstalled() ? "Remove downloaded local model" : "Download local embedding model · ~23 MB",
-                v -> {
-                    if (embeddingEngine.isInstalled()) {
-                        new AlertDialog.Builder(this)
-                                .setTitle("Remove local embedding model?")
-                                .setMessage("This removes the downloaded model files and semantic vectors. Your saved memories and keyword recall remain intact.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Remove", (dialog, which) -> {
-                                    getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
-                                    embeddingEngine.uninstall();
-                                    db.clearMemoryEmbeddings();
-                                    db.clearConversationEmbeddings();
-                                    renderMemoryList();
-                                    toast("Local model removed. Keyword recall is still available.");
-                                }).show();
-                    } else installEmbeddingModel();
-                });
-        controls.addView(modelButton, new LinearLayout.LayoutParams(-1, dp(42)));
+
+        Button modelButton = topButton(embeddingEngine.isInstalled()
+                ? "Remove downloaded local model" : "Download local embedding model · ~23 MB", v -> {
+            if (embeddingEngine.isInstalled()) {
+                new AlertDialog.Builder(this).setTitle("Remove local embedding model?")
+                        .setMessage("This removes the model files and semantic vectors. Saved memories and keyword recall stay available.")
+                        .setNegativeButton("Cancel", null)
+                        .setPositiveButton("Remove", (dialog, which) -> {
+                            getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
+                            embeddingEngine.uninstall();
+                            db.clearMemoryEmbeddings();
+                            db.clearConversationEmbeddings();
+                            renderMemoryList();
+                            toast("Local model removed. Keyword recall is still available.");
+                        }).show();
+            } else installEmbeddingModel();
+        });
+        LinearLayout.LayoutParams modelParams = new LinearLayout.LayoutParams(-1, dp(42));
+        modelParams.topMargin = dp(6);
+        controls.addView(modelButton, modelParams);
+
         LinearLayout dataActions = new LinearLayout(this);
         dataActions.setGravity(Gravity.CENTER_VERTICAL);
-        dataActions.addView(topButton("Export", v -> exportMemories()), new LinearLayout.LayoutParams(0, dp(42), 1));
-        dataActions.addView(topButton("Import", v -> importMemories()), new LinearLayout.LayoutParams(0, dp(42), 1));
-        dataActions.addView(topButton("Clear all", v -> new AlertDialog.Builder(this)
+        LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(42));
+        actionParams.topMargin = dp(8);
+        dataActions.addView(topButton("Export", v -> exportMemories()), new LinearLayout.LayoutParams(0, dp(40), 1));
+        dataActions.addView(topButton("Import", v -> importMemories()), new LinearLayout.LayoutParams(0, dp(40), 1));
+        Button clear = topButton("Clear all", v -> new AlertDialog.Builder(this)
                 .setTitle("Clear all personal memory?")
                 .setMessage("This deletes saved facts and episodic conversation summaries. Chat messages remain in your conversations.")
                 .setNegativeButton("Cancel", null)
@@ -855,15 +1045,19 @@ public final class MainActivity extends Activity {
                     db.clearAllMemory();
                     renderMemoryList();
                     toast("Personal memory cleared.");
-                }).show()), new LinearLayout.LayoutParams(0, dp(42), 1));
+                }).show());
+        clear.setTextColor(Color.rgb(226, 132, 132));
+        dataActions.addView(clear, new LinearLayout.LayoutParams(0, dp(40), 1));
         controls.addView(dataActions);
-        root.addView(controls);
+        LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
+        controlsParams.topMargin = dp(6);
+        root.addView(controls, controlsParams);
 
         ScrollView listScroll = new ScrollView(this);
         listScroll.setFillViewport(true);
         memoryList = new LinearLayout(this);
         memoryList.setOrientation(LinearLayout.VERTICAL);
-        memoryList.setPadding(0, dp(6), 0, dp(18));
+        memoryList.setPadding(0, dp(12), 0, dp(18));
         listScroll.addView(memoryList);
         root.addView(listScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
@@ -909,35 +1103,38 @@ public final class MainActivity extends Activity {
         List<AppDb.Memory> items = db.memories(query);
         int shown = 0;
         for (AppDb.Memory memory : items) {
-            if (!"All".equals(memoryCategoryFilter)
-                    && !memoryCategoryFilter.equalsIgnoreCase(memory.category)) continue;
+            if (!"All".equals(memoryCategoryFilter) && !memoryCategoryFilter.equalsIgnoreCase(memory.category)) continue;
             shown++;
             LinearLayout item = new LinearLayout(this);
             item.setOrientation(LinearLayout.VERTICAL);
-            item.setPadding(dp(14), dp(12), dp(14), dp(10));
-            item.setBackground(round(SURFACE, 16));
+            item.setPadding(dp(15), dp(14), dp(15), dp(12));
+            item.setBackground(roundStroke(SURFACE, 17, BORDER));
             LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, -2);
             itemParams.bottomMargin = dp(10);
             memoryList.addView(item, itemParams);
 
             LinearLayout title = new LinearLayout(this);
             title.setGravity(Gravity.CENTER_VERTICAL);
-            TextView category = text(memory.category.toUpperCase(Locale.ROOT), 10, ACCENT, true);
-            category.setLetterSpacing(0.08f);
+            TextView category = text(memory.category, 11, ACCENT, true);
             title.addView(category, new LinearLayout.LayoutParams(0, -2, 1));
-            if (memory.pinned) title.addView(text("PINNED", 10, MUTED, true));
+            if (memory.pinned) {
+                TextView pinned = text("PINNED", 10, MUTED, true);
+                pinned.setPadding(dp(8), dp(5), dp(8), dp(5));
+                pinned.setBackground(roundStroke(SURFACE_HIGH, 10, BORDER));
+                title.addView(pinned);
+            }
             item.addView(title);
 
-            TextView fact = text(memory.content, 16, TEXT, false);
-            fact.setPadding(0, dp(8), 0, dp(8));
+            TextView fact = text(memory.content, 15, TEXT, false);
+            fact.setPadding(0, dp(9), 0, dp(9));
+            fact.setLineSpacing(dp(3), 1f);
             fact.setTextIsSelectable(true);
             item.addView(fact);
 
             if (memory.sourceId != null && !memory.sourceId.isEmpty()) {
                 String sourceTitle = db.conversationTitle(memory.sourceId);
-                TextView source = text(sourceTitle.isEmpty()
-                        ? "Source conversation unavailable"
-                        : "Open source conversation · " + sourceTitle, 11, MUTED, false);
+                TextView source = text(sourceTitle.isEmpty() ? "Source conversation unavailable"
+                        : "↗  " + sourceTitle, 11, MUTED, false);
                 if (!sourceTitle.isEmpty()) source.setOnClickListener(v -> {
                     memoryScreenVisible = false;
                     settingsScreenVisible = false;
@@ -950,24 +1147,24 @@ public final class MainActivity extends Activity {
 
             LinearLayout actions = new LinearLayout(this);
             actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
+            actions.setPadding(0, dp(7), 0, 0);
             actions.addView(topButton(memory.pinned ? "Unpin" : "Pin",
                     v -> { db.toggleMemoryPin(memory.id, !memory.pinned); renderMemoryList(); }), wrap());
             actions.addView(topButton("Edit", v -> editMemory(memory)), wrap());
-            actions.addView(topButton("Delete", v -> new AlertDialog.Builder(this)
+            Button delete = topButton("Delete", v -> new AlertDialog.Builder(this)
                     .setMessage("Delete this memory?")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete", (dialog, which) -> {
-                        db.deleteMemory(memory.id);
-                        renderMemoryList();
-                    }).show()), wrap());
+                    .setPositiveButton("Delete", (dialog, which) -> { db.deleteMemory(memory.id); renderMemoryList(); }).show());
+            delete.setTextColor(Color.rgb(226, 132, 132));
+            actions.addView(delete, wrap());
             item.addView(actions);
         }
         if (shown == 0) {
             TextView empty = text(query.trim().isEmpty()
                     ? "No saved memories yet. Useful facts can be extracted after chats, or added manually."
-                    : "No memories match this search.", 15, MUTED, false);
+                    : "No memories match this search.", 14, MUTED, false);
             empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(18), dp(36), dp(18), dp(36));
+            empty.setPadding(dp(20), dp(40), dp(20), dp(40));
             memoryList.addView(empty, new LinearLayout.LayoutParams(-1, -2));
         }
     }
@@ -1115,51 +1312,78 @@ public final class MainActivity extends Activity {
 
     private void showSettings() {
         settingsScreenVisible = true;
+        providerScreenVisible = false;
+        memoryScreenVisible = false;
+        conversationScreenVisible = false;
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(16), dp(10), dp(16), dp(10));
+        root.setPadding(dp(14), dp(10), dp(14), dp(12));
         setContentView(root);
+        applyRootInsets(root);
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        TextView back = text("‹", 32, TEXT, false);
-        back.setGravity(Gravity.CENTER);
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        back.setOnClickListener(v -> {
+        Button back = topButton("‹", v -> {
             settingsScreenVisible = false;
             buildChat();
             refreshMessages();
         });
-        header.addView(text("Settings", 23, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        back.setTextSize(24);
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        header.addView(text("Settings", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
         root.addView(header);
 
         ScrollView scroll = new ScrollView(this);
-        LinearLayout form = column();
-        form.addView(text("PERSONAL AI", 11, ACCENT, true));
-        EditText aiName = addField(form, "AI name", getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"), false);
-        EditText preferredName = addField(form, "What should the AI call you?", getPreferences(MODE_PRIVATE).getString("preferred_name", ""), false);
-        EditText personality = addField(form, "Personality and communication preferences",
+        scroll.setClipToPadding(false);
+        LinearLayout content = new LinearLayout(this);
+        content.setOrientation(LinearLayout.VERTICAL);
+        content.setPadding(dp(2), dp(10), dp(2), dp(22));
+
+        LinearLayout identity = sectionCard();
+        identity.addView(text("Personalization", 16, TEXT, true));
+        TextView identityDesc = text("Shape how your assistant speaks and responds.", 12, MUTED, false);
+        LinearLayout.LayoutParams descParams = new LinearLayout.LayoutParams(-1, -2);
+        descParams.topMargin = dp(4);
+        identity.addView(identityDesc, descParams);
+        EditText aiName = addField(identity, "Assistant name", getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"), false);
+        EditText preferredName = addField(identity, "What should the AI call you?", getPreferences(MODE_PRIVATE).getString("preferred_name", ""), false);
+        EditText personality = addField(identity, "Personality and communication preferences",
                 getPreferences(MODE_PRIVATE).getString("personality", "Helpful, honest, warm, and conversational."), true);
-        CheckBox detailed = new CheckBox(this);
-        detailed.setText("Prefer detailed explanations");
-        detailed.setTextColor(TEXT);
-        detailed.setChecked(getPreferences(MODE_PRIVATE).getBoolean("detailed_responses", false));
-        form.addView(detailed);
+        content.addView(identity, sectionSpacing());
 
-        CheckBox lightTheme = new CheckBox(this);
-        lightTheme.setText("Use light theme");
-        lightTheme.setTextColor(TEXT);
-        lightTheme.setChecked(getPreferences(MODE_PRIVATE).getBoolean("light_theme", false));
-        form.addView(lightTheme);
+        LinearLayout preferences = sectionCard();
+        preferences.addView(text("Response & appearance", 16, TEXT, true));
+        CheckBox detailed = styledCheckBox("Prefer detailed explanations",
+                getPreferences(MODE_PRIVATE).getBoolean("detailed_responses", false));
+        preferences.addView(detailed);
+        CheckBox lightTheme = styledCheckBox("Use light theme",
+                getPreferences(MODE_PRIVATE).getBoolean("light_theme", false));
+        preferences.addView(lightTheme);
+        content.addView(preferences, sectionSpacing());
 
-        form.addView(text("MODEL PROVIDERS", 11, ACCENT, true));
-        Button providers = topButton("Manage API providers and models", v -> showProviders());
-        form.addView(providers, new LinearLayout.LayoutParams(-1, dp(48)));
-        form.addView(text("MEMORY", 11, ACCENT, true));
-        Button memory = topButton("Open personal memory", v -> showMemories());
-        form.addView(memory, new LinearLayout.LayoutParams(-1, dp(48)));
-        Button save = topButton("Save settings", v -> {
+        LinearLayout providersCard = sectionCard();
+        providersCard.addView(text("Model providers", 16, TEXT, true));
+        TextView providerDesc = text(activeProviderSummary(), 12, MUTED, false);
+        LinearLayout.LayoutParams providerDescParams = new LinearLayout.LayoutParams(-1, -2);
+        providerDescParams.topMargin = dp(5);
+        providersCard.addView(providerDesc, providerDescParams);
+        Button providers = primaryButton("Manage API providers  →", v -> showProviders());
+        LinearLayout.LayoutParams providersParams = new LinearLayout.LayoutParams(-1, dp(46));
+        providersParams.topMargin = dp(12);
+        providersCard.addView(providers, providersParams);
+        content.addView(providersCard, sectionSpacing());
+
+        LinearLayout memoryCard = sectionCard();
+        memoryCard.addView(text("Personal memory", 16, TEXT, true));
+        memoryCard.addView(text("Saved facts, preferences, and context from your conversations.", 12, MUTED, false));
+        Button memory = topButton("Open memory settings  →", v -> showMemories());
+        LinearLayout.LayoutParams memoryParams = new LinearLayout.LayoutParams(-1, dp(44));
+        memoryParams.topMargin = dp(10);
+        memoryCard.addView(memory, memoryParams);
+        content.addView(memoryCard, sectionSpacing());
+
+        Button save = primaryButton("Save changes", v -> {
             String name = aiName.getText().toString().trim();
             if (name.isEmpty()) name = "Personal AI";
             getPreferences(MODE_PRIVATE).edit()
@@ -1176,8 +1400,11 @@ public final class MainActivity extends Activity {
             refreshMessages();
             toast("Settings saved.");
         });
-        form.addView(save, new LinearLayout.LayoutParams(-1, dp(48)));
-        scroll.addView(form);
+        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(-1, dp(50));
+        saveParams.topMargin = dp(4);
+        content.addView(save, saveParams);
+
+        scroll.addView(content);
         root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
@@ -1202,44 +1429,133 @@ public final class MainActivity extends Activity {
     }
 
     private void showProviders() {
+        if (!providerScreenVisible) providerReturnToSettings = settingsScreenVisible;
+        providerScreenVisible = true;
+        settingsScreenVisible = false;
+        memoryScreenVisible = false;
+        conversationScreenVisible = false;
+
+        root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(BG);
+        root.setPadding(dp(14), dp(10), dp(14), dp(12));
+        setContentView(root);
+        applyRootInsets(root);
+
+        LinearLayout header = new LinearLayout(this);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        Button back = topButton("‹", v -> closeProviderScreen());
+        back.setTextSize(24);
+        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        header.addView(text("Model providers", 21, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
+        header.addView(primaryButton("+ Add", v -> createProvider()), new LinearLayout.LayoutParams(-2, dp(42)));
+        root.addView(header);
+
+        TextView intro = text("Connect any OpenAI-compatible API. Your token is stored securely on this device.", 12, MUTED, false);
+        intro.setLineSpacing(dp(3), 1f);
+        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
+        introParams.topMargin = dp(5);
+        introParams.bottomMargin = dp(12);
+        root.addView(intro, introParams);
+
+        ScrollView scroll = new ScrollView(this);
+        scroll.setFillViewport(true);
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
         List<ApiConfig> providers = db.providers();
-        ArrayList<String> names = new ArrayList<>();
-        names.add("+ Add provider");
-        for (ApiConfig item : providers) names.add(item.name + (item.id.equals(activeProviderId) ? "  · active" : ""));
-        new AlertDialog.Builder(this).setTitle("Model providers")
-                .setItems(names.toArray(new String[0]), (d, which) -> {
-                    if (which == 0) {
-                        ApiConfig config = new ApiConfig();
-                        config.id = UUID.randomUUID().toString();
-                        config.name = "My provider";
-                        config.baseUrl = "";
-                        config.model = "";
-                        config.systemPrompt = "";
-                        config.headers = "";
-                        editProvider(config, true);
-                    } else {
-                        ApiConfig config = providers.get(which - 1);
-                        new AlertDialog.Builder(this).setTitle(config.name)
-                                .setItems(new String[]{"Use provider", "Edit", "Test connection", "Delete"}, (x, action) -> {
-                                    if (action == 0) {
-                                        activeProviderId = config.id;
-                                        getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
-                                        refreshTitle();
-                                        toast("Using " + config.name);
-                                    } else if (action == 1) editProvider(config, false);
-                                    else if (action == 2) testProvider(config);
-                                    else new AlertDialog.Builder(this).setMessage("Remove " + config.name + "?")
-                                            .setNegativeButton("Cancel", null).setPositiveButton("Remove", (y, z) -> {
-                                                db.deleteProvider(config.id); secrets.remove("token_" + config.id);
-                                                if (config.id.equals(activeProviderId)) {
-                                                    activeProviderId = "";
-                                                    getPreferences(MODE_PRIVATE).edit().remove("active_provider").apply();
-                                                    refreshTitle();
-                                                }
-                                            }).show();
-                                }).show();
-                    }
-                }).show();
+        if (providers.isEmpty()) {
+            LinearLayout empty = sectionCard();
+            TextView emptyTitle = text("No providers connected", 16, TEXT, true);
+            empty.addView(emptyTitle);
+            TextView emptyText = text("Add your API endpoint, model ID, and token to start chatting.", 13, MUTED, false);
+            LinearLayout.LayoutParams emptyParams = new LinearLayout.LayoutParams(-1, -2);
+            emptyParams.topMargin = dp(6);
+            empty.addView(emptyText, emptyParams);
+            empty.addView(primaryButton("Add your first provider", v -> createProvider()),
+                    new LinearLayout.LayoutParams(-1, dp(46)));
+            list.addView(empty, sectionSpacing());
+        }
+
+        for (ApiConfig config : providers) {
+            boolean active = config.id.equals(activeProviderId);
+            LinearLayout card = sectionCard();
+            LinearLayout titleRow = new LinearLayout(this);
+            titleRow.setGravity(Gravity.CENTER_VERTICAL);
+            titleRow.addView(text(config.name, 16, TEXT, true), new LinearLayout.LayoutParams(0, -2, 1));
+            if (active) {
+                TextView badge = text("ACTIVE", 10, BG, true);
+                badge.setPadding(dp(8), dp(5), dp(8), dp(5));
+                badge.setBackground(round(ACCENT, 10));
+                titleRow.addView(badge);
+            }
+            card.addView(titleRow);
+            TextView detail = text(config.model + "\n" + config.baseUrl, 12, MUTED, false);
+            detail.setLineSpacing(dp(3), 1f);
+            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
+            detailParams.topMargin = dp(7);
+            card.addView(detail, detailParams);
+
+            LinearLayout actions = new LinearLayout(this);
+            actions.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(44));
+            actionsParams.topMargin = dp(10);
+            if (!active) actions.addView(topButton("Use", v -> {
+                activeProviderId = config.id;
+                getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
+                showProviders();
+                toast("Using " + config.name);
+            }), new LinearLayout.LayoutParams(0, dp(40), 1));
+            actions.addView(topButton("Edit", v -> editProvider(config, false)),
+                    new LinearLayout.LayoutParams(0, dp(40), 1));
+            Button more = topButton("···", v -> showProviderActions(config));
+            actions.addView(more, new LinearLayout.LayoutParams(dp(48), dp(40)));
+            card.addView(actions, actionsParams);
+            list.addView(card, sectionSpacing());
+        }
+        scroll.addView(list);
+        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
+    }
+
+    private void closeProviderScreen() {
+        providerScreenVisible = false;
+        if (providerReturnToSettings) showSettings();
+        else { buildChat(); refreshMessages(); }
+    }
+
+    private void createProvider() {
+        ApiConfig config = new ApiConfig();
+        config.id = UUID.randomUUID().toString();
+        config.name = "My provider";
+        config.baseUrl = "";
+        config.model = "";
+        config.systemPrompt = "";
+        config.headers = "";
+        editProvider(config, true);
+    }
+
+    private void showProviderActions(ApiConfig config) {
+        new AlertDialog.Builder(this).setTitle(config.name)
+                .setItems(new String[]{"Use provider", "Edit", "Test connection", "Delete"},
+                        (dialog, action) -> {
+                            if (action == 0) {
+                                activeProviderId = config.id;
+                                getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
+                                showProviders();
+                                toast("Using " + config.name);
+                            } else if (action == 1) editProvider(config, false);
+                            else if (action == 2) testProvider(config);
+                            else new AlertDialog.Builder(this).setMessage("Remove " + config.name + "?")
+                                    .setNegativeButton("Cancel", null)
+                                    .setPositiveButton("Remove", (d, w) -> {
+                                        db.deleteProvider(config.id);
+                                        secrets.remove("token_" + config.id);
+                                        if (config.id.equals(activeProviderId)) {
+                                            activeProviderId = "";
+                                            getPreferences(MODE_PRIVATE).edit().remove("active_provider").apply();
+                                        }
+                                        showProviders();
+                                    }).show();
+                        }).show();
     }
 
     private void editProvider(ApiConfig old, boolean create) {
@@ -1254,8 +1570,9 @@ public final class MainActivity extends Activity {
         EditText name = addField(form, "Provider name", config.name, false);
         EditText base = addField(form, "API base URL (for example https://host/v1)", config.baseUrl, false);
         EditText model = addField(form, "Model ID", config.model, false);
-        EditText token = addField(form, "API token (stored encrypted)", "", true);
+        EditText token = addField(form, "API token (stored encrypted)", "", false);
         token.setHint(config.token.isEmpty() ? "API token" : "Leave blank to keep saved token");
+        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         EditText temperature = addField(form, "Temperature (0–2)", Double.toString(config.temperature), false);
         EditText maxTokens = addField(form, "Maximum output tokens", Integer.toString(config.maxTokens), false);
         EditText context = addField(form, "Context window size", Integer.toString(config.contextWindow), false);
@@ -1296,8 +1613,9 @@ public final class MainActivity extends Activity {
                         activeProviderId = config.id;
                         getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
                     }
-                    refreshTitle();
                     dialog.dismiss();
+                    if (providerScreenVisible) showProviders();
+                    else refreshTitle();
                     toast("Provider saved.");
                 } catch (Exception e) { toast(e.getMessage() == null ? "Could not save provider." : e.getMessage()); }
             });
@@ -1393,6 +1711,46 @@ public final class MainActivity extends Activity {
         if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException(label + " is required.");
         return value.trim();
     }
+    private GradientDrawable roundStroke(int color, int radius, int strokeColor) {
+        GradientDrawable drawable = new GradientDrawable();
+        drawable.setColor(color);
+        drawable.setCornerRadius(dp(radius));
+        drawable.setStroke(dp(1), strokeColor);
+        return drawable;
+    }
+
+    private LinearLayout sectionCard() {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setBackground(roundStroke(SURFACE, 18, BORDER));
+        return card;
+    }
+
+    private LinearLayout.LayoutParams sectionSpacing() {
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.bottomMargin = dp(12);
+        return params;
+    }
+
+    private CheckBox styledCheckBox(String label, boolean checked) {
+        CheckBox box = new CheckBox(this);
+        box.setText(label);
+        box.setTextSize(14);
+        box.setTextColor(TEXT);
+        box.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
+        box.setChecked(checked);
+        return box;
+    }
+
+    private Button primaryButton(String label, View.OnClickListener action) {
+        Button button = topButton(label, action);
+        button.setTextColor(BG);
+        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
+        button.setBackground(round(ACCENT, 15));
+        return button;
+    }
+
     private EditText addField(LinearLayout parent, String hint, String value, boolean multiline) {
         EditText field = editField(value, multiline); field.setHint(hint);
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
@@ -1400,22 +1758,44 @@ public final class MainActivity extends Activity {
     }
     private EditText editField(String value, boolean multiline) {
         EditText field = new EditText(this);
-        field.setTextColor(TEXT); field.setHintTextColor(MUTED); field.setTextSize(15);
-        field.setSingleLine(!multiline); field.setText(value == null ? "" : value);
-        field.setPadding(dp(12), dp(10), dp(12), dp(10));
-        field.setBackground(round(SURFACE, 10));
-        if (multiline) { field.setMinLines(2); field.setMaxLines(5); field.setGravity(Gravity.TOP | Gravity.START); }
+        field.setTextColor(TEXT);
+        field.setHintTextColor(MUTED);
+        field.setTextSize(15);
+        field.setSingleLine(!multiline);
+        field.setText(value == null ? "" : value);
+        field.setPadding(dp(13), dp(11), dp(13), dp(11));
+        field.setBackground(roundStroke(SURFACE_HIGH, 14, BORDER));
+        field.setHighlightColor(ACCENT);
+        if (multiline) {
+            field.setMinLines(3);
+            field.setMaxLines(6);
+            field.setGravity(Gravity.TOP | Gravity.START);
+        } else {
+            field.setMinHeight(dp(48));
+            field.setGravity(Gravity.CENTER_VERTICAL);
+        }
         return field;
     }
     private LinearLayout column() {
-        LinearLayout layout = new LinearLayout(this); layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(16), dp(8), dp(16), dp(8)); return layout;
+        LinearLayout layout = new LinearLayout(this);
+        layout.setOrientation(LinearLayout.VERTICAL);
+        layout.setPadding(dp(2), dp(4), dp(2), dp(8));
+        return layout;
     }
     private Button topButton(String label, View.OnClickListener action) {
-        Button button = new Button(this); button.setText(label); button.setTextSize(11);
-        button.setTextColor(TEXT); button.setAllCaps(false); button.setMinWidth(0); button.setMinimumWidth(0);
-        button.setPadding(dp(5), 0, dp(5), 0); button.setBackgroundColor(Color.TRANSPARENT);
-        button.setOnClickListener(action); return button;
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(13);
+        button.setTextColor(TEXT);
+        button.setAllCaps(false);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(40));
+        button.setPadding(dp(12), 0, dp(12), 0);
+        button.setBackground(roundStroke(SURFACE, 14, BORDER));
+        button.setStateListAnimator(null);
+        button.setOnClickListener(action);
+        return button;
     }
     private TextView text(String value, int size, int color, boolean bold) {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
@@ -1520,6 +1900,10 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (providerScreenVisible) {
+            closeProviderScreen();
+            return;
+        }
         if (conversationScreenVisible) {
             conversationScreenVisible = false;
             buildChat();
