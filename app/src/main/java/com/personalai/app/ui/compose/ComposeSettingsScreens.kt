@@ -1,5 +1,6 @@
 package com.personalai.app
 
+import com.personalai.app.data.preferences.AppPreferences
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.*
