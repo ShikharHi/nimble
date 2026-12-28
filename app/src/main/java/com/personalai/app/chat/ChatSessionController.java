@@ -242,8 +242,10 @@ public final class ChatSessionController implements AutoCloseable {
 
     private void requestAssistant(String conversationId) {
         ApiConfig config = activeConfig();
-        if (config == null) {
-            listener.onToast("Select a model provider first.");
+        if (config == null || config.baseUrl == null || config.baseUrl.trim().isEmpty()
+                || config.model == null || config.model.trim().isEmpty()
+                || config.token == null || config.token.trim().isEmpty()) {
+            listener.onToast("Choose a provider with a valid endpoint, model, and API token.");
             listener.onOpenProviders();
             return;
         }
