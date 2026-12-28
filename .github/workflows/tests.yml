@@ -47,6 +47,14 @@ jobs:
           echo "Universal APK contains ARM64 and ARMv7 libraries only."
       - name: Run Android SQLite tests with Robolectric
         run: gradle --no-daemon :app:testDebugUnitTest
+      - name: Upload Robolectric mobile UI screenshots
+        if: success()
+        uses: actions/upload-artifact@v4
+        with:
+          name: personal-ai-android-ui-snapshots
+          path: app/build/reports/ui-snapshots/*.png
+          if-no-files-found: error
+          retention-days: 7
       - name: Upload installable debug APK
         if: success()
         uses: actions/upload-artifact@v4
