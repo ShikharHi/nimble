@@ -67,6 +67,10 @@ public final class ChatController implements AutoCloseable {
 
     public boolean isPreparing() { return preparing; }
     public boolean isGenerating() { return generating; }
+    public boolean isPreparingForOtherConversation(String conversationId) {
+        return preparing && preparingConversationId != null
+                && !preparingConversationId.equals(conversationId);
+    }
     public boolean isGeneratingForConversation(String conversationId) {
         return generating && generationConversationId != null
                 && generationConversationId.equals(conversationId);
