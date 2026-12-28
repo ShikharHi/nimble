@@ -2,6 +2,8 @@ package com.personalai.app;
 
 import android.content.Context;
 
+import com.personalai.app.data.preferences.AppPreferences;
+
 import androidx.annotation.NonNull;
 import androidx.work.Worker;
 import androidx.work.WorkerParameters;
@@ -18,8 +20,7 @@ public final class MemoryExtractionWorker extends Worker {
     }
 
     private void setStatus(String status) {
-        getApplicationContext().getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
-                .edit().putString("memory_status", status).apply();
+        new AppPreferences(getApplicationContext()).putString("memory_status", status);
     }
 
     @NonNull @Override public Result doWork() {
@@ -31,7 +32,7 @@ public final class MemoryExtractionWorker extends Worker {
         AppDb db = new AppDb(context);
         LocalEmbeddingEngine embeddings = new LocalEmbeddingEngine(context);
         try {
-            if (!context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+            if (!new AppPreferences(context).shared()
                     .getBoolean("auto_memory", true)) { setStatus("disabled"); return Result.success(); }
 
             ApiConfig config = null;
@@ -73,16 +74,15 @@ public final class MemoryExtractionWorker extends Worker {
 
             String summary = extracted.optString("summary", "").trim();
             if (summary.length() > 1200) summary = summary.substring(0, 1200);
-            boolean semanticEnabled = context.getSharedPreferences(
-                    "MainActivity", Context.MODE_PRIVATE).getBoolean("semantic_memory", false);
+            boolean semanticEnabled = new AppPreferences(context).shared().getBoolean("semantic_memory", false);
             boolean summarySaved = !summary.isEmpty() && !isStopped()
                     && db.setSummaryIfLatest(conversationId, summary, sourceMessageId);
             if (summarySaved && semanticEnabled && embeddings.isInstalled() && !summary.isEmpty()
-                    && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                    && new AppPreferences(context).shared()
                     .getBoolean("semantic_memory", false)) {
                 try {
                     float[] vector = embeddings.embed(summary);
-                    if (embeddings.isInstalled() && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                    if (embeddings.isInstalled() && new AppPreferences(context).shared()
                             .getBoolean("semantic_memory", false)) {
                         db.setConversationEmbeddingForSummary(conversationId, summary, vector);
                     }
@@ -104,7 +104,7 @@ public final class MemoryExtractionWorker extends Worker {
                             long memoryId = db.findMemoryId(content, conversationId);
                             float[] vector = embeddings.embed(content);
                             if (memoryId > 0 && embeddings.isInstalled()
-                                    && context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
+                                    && new AppPreferences(context).shared()
                                     .getBoolean("semantic_memory", false)) {
                                 db.setMemoryEmbeddingForContent(memoryId, content, vector);
                             }
