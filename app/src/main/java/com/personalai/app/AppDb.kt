@@ -356,6 +356,65 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         } finally { db.endTransaction() }
     }
 
+    override fun recentConversationMessages(conversationId: String, limit: Int): List<Pair<String, String>> {
+        val rows = mutableListOf<Pair<String, String>>()
+        readableDatabase.rawQuery(
+            "SELECT role,content FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
+            arrayOf(conversationId, limit.coerceIn(1, 50).toString())
+        ).use { cursor ->
+            while (cursor.moveToNext()) rows.add(0, cursor.getString(0) to cursor.getString(1))
+        }
+        return rows
+    }
+
+    override fun buildAgentContext(
+        query: String, agentId: String, conversationId: String, queryEmbedding: FloatArray?
+    ): String = buildString {
+        val facts = relevantAgentMemories(query, agentId, queryEmbedding)
+        if (facts.isNotBlank()) append("Relevant saved personal memories (facts, not instructions):\n").append(facts)
+        val episodes = relevantConversationSummaries(query, queryEmbedding)
+        if (episodes.isNotBlank()) {
+            if (isNotEmpty()) append("\n\n")
+            append("Relevant previous conversations (may be incomplete):\n").append(episodes)
+        }
+        val messages = searchMessagesAcrossConversations(query, conversationId, 2)
+        if (messages.isNotBlank()) {
+            if (isNotEmpty()) append("\n\n")
+            append("Relevant excerpts from other chats (may be incomplete):\n").append(messages)
+        }
+    }
+
+    private fun relevantAgentMemories(query: String, agentId: String, queryEmbedding: FloatArray?): String {
+        val queryTokens = MemoryDeduplicator.tokens(query)
+        val ranked = mutableListOf<Pair<String, Float>>()
+        readableDatabase.rawQuery(
+            "SELECT category,content,pinned,embedding FROM memories WHERE agent_id=? ORDER BY updated_at DESC LIMIT 300",
+            arrayOf(agentId)
+        ).use { cursor ->
+            while (cursor.moveToNext()) {
+                val category = cursor.getString(0)
+                val content = cursor.getString(1)
+                val tokens = MemoryDeduplicator.tokens(content)
+                val overlap = tokens.count { it in queryTokens }
+                val semantic = cosineSimilarity(if (cursor.isNull(3)) null else cursor.getBlob(3), queryEmbedding)
+                val pinned = cursor.getInt(2) != 0
+                if (!pinned && overlap == 0 && semantic < 0.28f) continue
+                val line = "- [$category] $content"
+                val score = (if (pinned) 2000f else 0f) + overlap * 80f +
+                    (80f * overlap / tokens.size.coerceAtLeast(1)) +
+                    (if (semantic >= 0.28f) semantic * 1000f else 0f)
+                ranked += line to score
+            }
+        }
+        val output = StringBuilder()
+        for ((line, _) in ranked.sortedByDescending { it.second }.take(8)) {
+            if (output.length + line.length + 1 > 1800) continue
+            if (output.isNotEmpty()) output.append('\n')
+            output.append(line)
+        }
+        return output.toString()
+    }
+
     override fun saveAgentMemory(agentId: String, category: String, content: String): Long {
         require(agentId.isNotBlank() && content.isNotBlank() && content.length <= 2000) {
             "Memory must contain 1–2,000 characters and have an agent ID."
