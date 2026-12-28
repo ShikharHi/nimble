@@ -71,6 +71,7 @@ public final class MainActivity extends Activity {
     private Markwon markdown;
     private final ExecutorService background = Executors.newFixedThreadPool(2);
     private LinearLayout root, messageColumn;
+    private android.widget.FrameLayout navigationOverlay;
     private ScrollView messageScroll;
     private EditText composer;
     private Button sendButton;
@@ -177,9 +178,9 @@ public final class MainActivity extends Activity {
         top.setOrientation(LinearLayout.HORIZONTAL);
         top.setPadding(0, 0, 0, dp(5));
 
-        Button menu = iconButton("☰", v -> showConversations());
-        menu.setContentDescription("Open chats and navigation");
-        top.addView(menu, new LinearLayout.LayoutParams(dp(42), dp(44)));
+        Button menu = iconButton("☰", v -> showNavigationDrawer());
+        menu.setContentDescription("Open navigation");
+        top.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
 
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
@@ -195,29 +196,8 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
         subtitleParams.topMargin = dp(2);
         heading.addView(subtitleView, subtitleParams);
-        heading.setClickable(true);
-        heading.setFocusable(true);
-        heading.setBackground(rippleBackground(Color.TRANSPARENT, 12, Color.TRANSPARENT));
-        heading.setOnClickListener(v -> showProviders());
         top.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
 
-        Button newChat = iconButton("＋", v -> {
-            if (generating || preparingRequest) {
-                toast("Finish the current response before starting a new chat.");
-                return;
-            }
-            conversationId = db.createConversation();
-            buildChat();
-            refreshMessages();
-        });
-        newChat.setTextSize(22);
-        newChat.setContentDescription("New chat");
-        top.addView(newChat, new LinearLayout.LayoutParams(dp(42), dp(44)));
-
-        Button more = iconButton("⋯", v -> showQuickMenu());
-        more.setTextSize(22);
-        more.setContentDescription("More options");
-        top.addView(more, new LinearLayout.LayoutParams(dp(42), dp(44)));
         root.addView(top);
 
         statusView = text("", 11, MUTED, false);
@@ -239,13 +219,8 @@ public final class MainActivity extends Activity {
         LinearLayout composerShell = new LinearLayout(this);
         composerShell.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
         composerShell.setOrientation(LinearLayout.HORIZONTAL);
-        composerShell.setPadding(dp(9), dp(7), dp(7), dp(7));
+        composerShell.setPadding(dp(14), dp(7), dp(7), dp(7));
         composerShell.setBackground(roundStroke(SURFACE_HIGH, 27, BORDER));
-
-        Button quickActions = iconButton("＋", v -> showQuickMenu());
-        quickActions.setTextSize(23);
-        quickActions.setContentDescription("Open quick actions");
-        composerShell.addView(quickActions, new LinearLayout.LayoutParams(dp(42), dp(44)));
 
         composer = new EditText(this);
         composer.setTextColor(TEXT);
@@ -716,16 +691,182 @@ public final class MainActivity extends Activity {
         if (subtitleView != null) subtitleView.setText(activeProviderSummary());
     }
 
-    private void showQuickMenu() {
-        new AlertDialog.Builder(this).setTitle("Personal AI")
-                .setItems(new String[]{"Chats", "Memory", "Settings", "Model providers", "Search messages"},
-                        (dialog, which) -> {
-                            if (which == 0) showConversations();
-                            else if (which == 1) showMemories();
-                            else if (which == 2) showSettings();
-                            else if (which == 3) showProviders();
-                            else showGlobalSearch();
-                        }).show();
+    private void showNavigationDrawer() {
+        if (navigationOverlay != null || root == null) return;
+
+        android.view.ViewGroup decor = (android.view.ViewGroup) getWindow().getDecorView();
+        android.widget.FrameLayout overlay = new android.widget.FrameLayout(this);
+        overlay.setFocusableInTouchMode(true);
+        overlay.setBackgroundColor(Color.TRANSPARENT);
+
+        View scrim = new View(this);
+        scrim.setBackgroundColor(Color.argb(158, 0, 0, 0));
+        scrim.setOnClickListener(v -> closeNavigationDrawer());
+        overlay.addView(scrim, new android.widget.FrameLayout.LayoutParams(-1, -1));
+
+        LinearLayout drawer = new LinearLayout(this);
+        drawer.setOrientation(LinearLayout.VERTICAL);
+        drawer.setBackgroundColor(SURFACE);
+        drawer.setElevation(dp(22));
+        applyRootInsets(drawer);
+
+        LinearLayout brand = new LinearLayout(this);
+        brand.setGravity(Gravity.CENTER_VERTICAL);
+        brand.setPadding(dp(8), dp(8), dp(8), dp(14));
+        TextView brandIcon = text("P", 18, BG, true);
+        brandIcon.setGravity(Gravity.CENTER);
+        brandIcon.setBackground(round(ACCENT, 16));
+        brand.addView(brandIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        LinearLayout brandCopy = new LinearLayout(this);
+        brandCopy.setOrientation(LinearLayout.VERTICAL);
+        brandCopy.setPadding(dp(12), 0, 0, 0);
+        brandCopy.addView(text("Personal AI", 17, TEXT, true));
+        TextView tagline = text("Your private assistant", 11, MUTED, false);
+        LinearLayout.LayoutParams taglineParams = new LinearLayout.LayoutParams(-1, -2);
+        taglineParams.topMargin = dp(2);
+        brandCopy.addView(tagline, taglineParams);
+        brand.addView(brandCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        drawer.addView(brand);
+
+        View separator = new View(this);
+        separator.setBackgroundColor(BORDER);
+        drawer.addView(separator, new LinearLayout.LayoutParams(-1, dp(1)));
+
+        LinearLayout newChat = navigationRow("edit", "New chat", true, v -> {
+            closeNavigationDrawer();
+            if (generating || preparingRequest) {
+                toast("Finish the current response before starting a new chat.");
+                return;
+            }
+            conversationId = db.createConversation();
+            buildChat();
+            refreshMessages();
+        });
+        LinearLayout.LayoutParams newChatParams = new LinearLayout.LayoutParams(-1, dp(50));
+        newChatParams.topMargin = dp(14);
+        drawer.addView(newChat, newChatParams);
+
+        drawer.addView(navigationRow("search", "Search", false, v -> {
+            closeNavigationDrawer();
+            showGlobalSearch();
+        }), new LinearLayout.LayoutParams(-1, dp(48)));
+
+        LinearLayout recentHeader = new LinearLayout(this);
+        recentHeader.setGravity(Gravity.CENTER_VERTICAL);
+        recentHeader.setPadding(dp(12), dp(18), dp(8), dp(8));
+        recentHeader.addView(text("Recent", 12, MUTED, true), new LinearLayout.LayoutParams(0, -2, 1));
+        TextView allChats = text("See all", 12, TEXT, true);
+        allChats.setPadding(dp(8), dp(6), dp(8), dp(6));
+        allChats.setBackground(rippleBackground(Color.TRANSPARENT, 10, Color.TRANSPARENT));
+        allChats.setOnClickListener(v -> {
+            closeNavigationDrawer();
+            showConversations();
+        });
+        recentHeader.addView(allChats);
+        drawer.addView(recentHeader);
+
+        ScrollView recentScroll = new ScrollView(this);
+        recentScroll.setFillViewport(false);
+        recentScroll.setVerticalScrollBarEnabled(false);
+        LinearLayout recentList = new LinearLayout(this);
+        recentList.setOrientation(LinearLayout.VERTICAL);
+        recentList.setPadding(dp(4), 0, dp(4), dp(10));
+        List<AppDb.Conversation> recent = db.conversations(false);
+        int count = Math.min(recent.size(), 12);
+        for (int i = 0; i < count; i++) {
+            AppDb.Conversation item = recent.get(i);
+            TextView recentItem = text(item.title, 14, TEXT, false);
+            recentItem.setSingleLine(true);
+            recentItem.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            recentItem.setGravity(Gravity.CENTER_VERTICAL);
+            recentItem.setPadding(dp(14), 0, dp(12), 0);
+            recentItem.setBackground(rippleBackground(
+                    item.id.equals(conversationId) ? SURFACE_HIGH : Color.TRANSPARENT, 12, Color.TRANSPARENT));
+            LinearLayout.LayoutParams recentParams = new LinearLayout.LayoutParams(-1, dp(44));
+            recentParams.bottomMargin = dp(2);
+            recentList.addView(recentItem, recentParams);
+            recentItem.setOnClickListener(v -> {
+                closeNavigationDrawer();
+                conversationId = item.id;
+                buildChat();
+                refreshMessages();
+            });
+            recentItem.setOnLongClickListener(v -> {
+                closeNavigationDrawer();
+                showConversationActions(item);
+                return true;
+            });
+        }
+        if (count == 0) {
+            TextView empty = text("Your recent chats will appear here.", 13, MUTED, false);
+            empty.setPadding(dp(14), dp(12), dp(14), dp(12));
+            recentList.addView(empty);
+        }
+        recentScroll.addView(recentList);
+        drawer.addView(recentScroll, new LinearLayout.LayoutParams(-1, 0, 1));
+
+        View footerDivider = new View(this);
+        footerDivider.setBackgroundColor(BORDER);
+        drawer.addView(footerDivider, new LinearLayout.LayoutParams(-1, dp(1)));
+        LinearLayout footer = new LinearLayout(this);
+        footer.setOrientation(LinearLayout.VERTICAL);
+        footer.setPadding(0, dp(8), 0, dp(8));
+        footer.addView(navigationRow("memory", "Memory", false, v -> {
+            closeNavigationDrawer();
+            showMemories();
+        }), new LinearLayout.LayoutParams(-1, dp(48)));
+        footer.addView(navigationRow("providers", "Model providers", false, v -> {
+            closeNavigationDrawer();
+            showProviders();
+        }), new LinearLayout.LayoutParams(-1, dp(48)));
+        footer.addView(navigationRow("settings", "Settings", false, v -> {
+            closeNavigationDrawer();
+            showSettings();
+        }), new LinearLayout.LayoutParams(-1, dp(48)));
+        drawer.addView(footer);
+
+        int drawerWidth = Math.min(dp(360), (int) (getResources().getDisplayMetrics().widthPixels * 0.88f));
+        android.widget.FrameLayout.LayoutParams drawerParams =
+                new android.widget.FrameLayout.LayoutParams(drawerWidth, -1, Gravity.START);
+        overlay.addView(drawer, drawerParams);
+        decor.addView(overlay, new android.view.ViewGroup.LayoutParams(-1, -1));
+        navigationOverlay = overlay;
+        overlay.requestFocus();
+        drawer.setTranslationX(-drawerWidth);
+        drawer.post(() -> {
+            if (navigationOverlay == overlay) {
+                drawer.animate().translationX(0).setDuration(220).start();
+            }
+        });
+    }
+
+    private LinearLayout navigationRow(String icon, String label, boolean primary, View.OnClickListener action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(14), 0, dp(14), 0);
+        row.setBackground(rippleBackground(primary ? SURFACE_HIGH : Color.TRANSPARENT, 14, Color.TRANSPARENT));
+        row.setClickable(true);
+        row.setFocusable(true);
+
+        TextView title = text(label, 14, TEXT, primary);
+        android.graphics.drawable.Drawable graphic = new LineIconDrawable(icon, primary ? ACCENT : MUTED);
+        int iconSize = dp(20);
+        graphic.setBounds(0, 0, iconSize, iconSize);
+        title.setCompoundDrawables(null, graphic, null, null);
+        title.setCompoundDrawablePadding(dp(15));
+        row.addView(title, new LinearLayout.LayoutParams(-1, -1));
+        row.setOnClickListener(action);
+        return row;
+    }
+
+    private void closeNavigationDrawer() {
+        android.widget.FrameLayout overlay = navigationOverlay;
+        if (overlay == null) return;
+        navigationOverlay = null;
+        android.view.ViewParent parent = overlay.getParent();
+        if (parent instanceof android.view.ViewGroup) {
+            ((android.view.ViewGroup) parent).removeView(overlay);
+        }
     }
 
     private void showConversations() {
@@ -750,7 +891,7 @@ public final class MainActivity extends Activity {
         back.setTextSize(24);
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         header.addView(text("Chats", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
-        Button create = primaryButton("+ New chat", v -> {
+        Button create = primaryButton("New chat", v -> {
             conversationId = db.createConversation();
             conversationScreenVisible = false;
             buildChat();
@@ -855,8 +996,6 @@ public final class MainActivity extends Activity {
                 buildChat();
                 refreshMessages();
             });
-            Button actions = topButton("···", v -> showConversationActions(item));
-            row.addView(actions, new LinearLayout.LayoutParams(dp(42), dp(40)));
             row.setOnLongClickListener(v -> { showConversationActions(item); return true; });
         }
         if (shown == 0) {
@@ -963,7 +1102,7 @@ public final class MainActivity extends Activity {
         back.setTextSize(24);
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         header.addView(text("Memory", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
-        header.addView(primaryButton("+ Add", v -> editMemory(null)), new LinearLayout.LayoutParams(-2, dp(42)));
+        header.addView(primaryButton("Add memory", v -> editMemory(null)), new LinearLayout.LayoutParams(-2, dp(42)));
         root.addView(header);
 
         TextView intro = text("Your personal context, kept on this device.", 12, MUTED, false);
@@ -1504,7 +1643,7 @@ public final class MainActivity extends Activity {
         back.setTextSize(24);
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         header.addView(text("Model providers", 21, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
-        header.addView(primaryButton("+ Add", v -> createProvider()), new LinearLayout.LayoutParams(-2, dp(42)));
+        header.addView(primaryButton("Add provider", v -> createProvider()), new LinearLayout.LayoutParams(-2, dp(42)));
         root.addView(header);
 
         TextView intro = text("Connect any OpenAI-compatible API. Your token is stored securely on this device.", 12, MUTED, false);
@@ -1563,8 +1702,8 @@ public final class MainActivity extends Activity {
             }), new LinearLayout.LayoutParams(0, dp(40), 1));
             actions.addView(topButton("Edit", v -> editProvider(config, false)),
                     new LinearLayout.LayoutParams(0, dp(40), 1));
-            Button more = topButton("···", v -> showProviderActions(config));
-            actions.addView(more, new LinearLayout.LayoutParams(dp(48), dp(40)));
+            actions.addView(topButton("Manage", v -> showProviderActions(config)),
+                    new LinearLayout.LayoutParams(0, dp(40), 1));
             card.addView(actions, actionsParams);
             list.addView(card, sectionSpacing());
         }
@@ -1750,7 +1889,8 @@ public final class MainActivity extends Activity {
 
     private void updateSendButton() {
         if (sendButton == null) return;
-        sendButton.setText(generating ? "■" : (preparingRequest ? "…" : "↑"));
+        setIconButtonGraphic(sendButton, generating ? "stop" : (preparingRequest ? "pending" : "send"));
+        sendButton.setContentDescription(generating ? "Stop response" : "Send message");
         sendButton.setEnabled(!preparingRequest);
         sendButton.setTextSize(21);
         sendButton.setTextColor(BG);
@@ -1861,22 +2001,153 @@ public final class MainActivity extends Activity {
     }
     private Button iconButton(String label, View.OnClickListener action) {
         Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(20);
+        button.setText("");
         button.setTextColor(TEXT);
-        button.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
         button.setAllCaps(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(40));
-        button.setPadding(0, 0, 0, dp(1));
+        button.setMinHeight(dp(44));
+        button.setPadding(0, 0, 0, 0);
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
         button.setBackground(rippleBackground(Color.TRANSPARENT, 22, Color.TRANSPARENT));
         button.setStateListAnimator(null);
         button.setFocusable(true);
+        button.setContentDescription(label);
+        button.setCompoundDrawablePadding(0);
+        setIconButtonGraphic(button, iconNameForLabel(label));
         button.setOnClickListener(action);
         return button;
+    }
+
+    private String iconNameForLabel(String label) {
+        if ("☰".equals(label)) return "menu";
+        if ("＋".equals(label) || "+".equals(label)) return "add";
+        if ("⋯".equals(label) || "···".equals(label)) return "more";
+        if ("‹".equals(label)) return "back";
+        if ("↑".equals(label)) return "send";
+        if ("■".equals(label)) return "stop";
+        if ("…".equals(label)) return "pending";
+        return "sparkles";
+    }
+
+    private void setIconButtonGraphic(Button button, String name) {
+        android.graphics.drawable.Drawable icon = new LineIconDrawable(name, TEXT);
+        int size = dp(22);
+        icon.setBounds(0, 0, size, size);
+        button.setCompoundDrawables(null, icon, null, null);
+        button.setText("");
+    }
+
+    private final class LineIconDrawable extends android.graphics.drawable.Drawable {
+        private final String name;
+        private final int color;
+        private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
+
+        LineIconDrawable(String name, int color) {
+            this.name = name;
+            this.color = color;
+        }
+
+        @Override public void draw(android.graphics.Canvas canvas) {
+            android.graphics.Rect bounds = getBounds();
+            if (bounds.width() <= 0 || bounds.height() <= 0) return;
+            canvas.save();
+            canvas.translate(bounds.left, bounds.top);
+            canvas.scale(bounds.width() / 24f, bounds.height() / 24f);
+            paint.setColor(color);
+            paint.setStyle(android.graphics.Paint.Style.STROKE);
+            paint.setStrokeWidth(1.8f);
+            paint.setStrokeCap(android.graphics.Paint.Cap.ROUND);
+            paint.setStrokeJoin(android.graphics.Paint.Join.ROUND);
+            android.graphics.Path path = new android.graphics.Path();
+            switch (name) {
+                case "menu":
+                    canvas.drawLine(4, 6, 20, 6, paint);
+                    canvas.drawLine(4, 12, 20, 12, paint);
+                    canvas.drawLine(4, 18, 20, 18, paint);
+                    break;
+                case "add":
+                    canvas.drawLine(12, 5, 12, 19, paint);
+                    canvas.drawLine(5, 12, 19, 12, paint);
+                    break;
+                case "more":
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    canvas.drawCircle(5, 12, 1.7f, paint);
+                    canvas.drawCircle(12, 12, 1.7f, paint);
+                    canvas.drawCircle(19, 12, 1.7f, paint);
+                    break;
+                case "back":
+                    path.moveTo(14.5f, 5); path.lineTo(7.5f, 12); path.lineTo(14.5f, 19);
+                    canvas.drawPath(path, paint);
+                    canvas.drawLine(8, 12, 20, 12, paint);
+                    break;
+                case "send":
+                    path.moveTo(12, 19); path.lineTo(12, 5);
+                    path.moveTo(6, 11); path.lineTo(12, 5); path.lineTo(18, 11);
+                    canvas.drawPath(path, paint);
+                    break;
+                case "stop":
+                    paint.setStyle(android.graphics.Paint.Style.FILL);
+                    canvas.drawRoundRect(6.5f, 6.5f, 17.5f, 17.5f, 2.2f, 2.2f, paint);
+                    break;
+                case "search":
+                    canvas.drawCircle(10.5f, 10.5f, 6, paint);
+                    canvas.drawLine(15, 15, 20, 20, paint);
+                    break;
+                case "edit":
+                    path.moveTo(5, 18.5f); path.lineTo(6.2f, 14);
+                    path.lineTo(15.8f, 4.5f); path.lineTo(19.5f, 8.2f);
+                    path.lineTo(10, 17.6f); path.close();
+                    canvas.drawPath(path, paint);
+                    canvas.drawLine(5, 18.5f, 10, 17.6f, paint);
+                    break;
+                case "memory":
+                case "sparkles":
+                    path.moveTo(12, 3.5f); path.lineTo(14, 9.5f); path.lineTo(20, 12);
+                    path.lineTo(14, 14); path.lineTo(12, 20); path.lineTo(10, 14);
+                    path.lineTo(4, 12); path.lineTo(10, 9.5f); path.close();
+                    canvas.drawPath(path, paint);
+                    canvas.drawLine(19, 3.5f, 19, 7, paint);
+                    canvas.drawLine(17.3f, 5.2f, 20.7f, 5.2f, paint);
+                    break;
+                case "settings":
+                    canvas.drawCircle(12, 12, 3.2f, paint);
+                    canvas.drawCircle(12, 12, 8, paint);
+                    for (int angle = 0; angle < 360; angle += 45) {
+                        double radians = Math.toRadians(angle);
+                        float x1 = (float) (12 + Math.cos(radians) * 8);
+                        float y1 = (float) (12 + Math.sin(radians) * 8);
+                        float x2 = (float) (12 + Math.cos(radians) * 10);
+                        float y2 = (float) (12 + Math.sin(radians) * 10);
+                        canvas.drawLine(x1, y1, x2, y2, paint);
+                    }
+                    break;
+                case "providers":
+                    canvas.drawRoundRect(4, 4.5f, 20, 10.5f, 2, 2, paint);
+                    canvas.drawRoundRect(4, 13.5f, 20, 19.5f, 2, 2, paint);
+                    canvas.drawLine(8, 7.5f, 8.5f, 7.5f, paint);
+                    canvas.drawLine(8, 16.5f, 8.5f, 16.5f, paint);
+                    break;
+                case "close":
+                    canvas.drawLine(6, 6, 18, 18, paint);
+                    canvas.drawLine(18, 6, 6, 18, paint);
+                    break;
+                case "pending":
+                    canvas.drawCircle(12, 12, 7, paint);
+                    canvas.drawLine(12, 7, 12, 12, paint);
+                    canvas.drawLine(12, 12, 16, 14, paint);
+                    break;
+                default:
+                    canvas.drawCircle(12, 12, 7, paint);
+                    break;
+            }
+            canvas.restore();
+        }
+
+        @Override public void setAlpha(int alpha) { paint.setAlpha(alpha); invalidateSelf(); }
+        @Override public void setColorFilter(android.graphics.ColorFilter filter) { paint.setColorFilter(filter); invalidateSelf(); }
+        @Override public int getOpacity() { return android.graphics.PixelFormat.TRANSLUCENT; }
     }
 
     private Button topButton(String label, View.OnClickListener action) {
@@ -2001,6 +2272,10 @@ public final class MainActivity extends Activity {
     }
 
     @Override public void onBackPressed() {
+        if (navigationOverlay != null) {
+            closeNavigationDrawer();
+            return;
+        }
         if (providerScreenVisible) {
             closeProviderScreen();
             return;
