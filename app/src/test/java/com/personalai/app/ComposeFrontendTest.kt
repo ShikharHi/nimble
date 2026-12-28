@@ -27,6 +27,9 @@ class ComposeFrontendTest {
                     statusText = "",
                     inlineError = "",
                     onPrompt = {},
+                    onCopyMessage = {},
+                    onRegenerateMessage = {},
+                    onEditMessage = { _, _ -> },
                     scrollTargetMessageId = -1L,
                     onSearchTargetConsumed = {}
                 )
