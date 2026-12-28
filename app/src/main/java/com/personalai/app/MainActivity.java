@@ -673,12 +673,38 @@ public final class MainActivity extends Activity {
                 }).show();
     }
 
+    private String activeProviderSummary() {
+        if (db == null || activeProviderId == null || activeProviderId.isEmpty()) return "No model connected · Open settings";
+        for (ApiConfig config : db.providers()) {
+            if (activeProviderId.equals(config.id)) return config.name + " · " + config.model;
+        }
+        return "No model connected · Open settings";
+    }
+
     private void refreshTitle() {
         if (titleView == null) return;
+        boolean found = false;
         for (AppDb.Conversation c : db.conversations(true)) {
-            if (c.id.equals(conversationId)) { titleView.setText(c.title); return; }
+            if (c.id.equals(conversationId)) {
+                titleView.setText(c.title);
+                found = true;
+                break;
+            }
         }
-        titleView.setText(getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"));
+        if (!found) titleView.setText("New chat");
+        if (subtitleView != null) subtitleView.setText(activeProviderSummary());
+    }
+
+    private void showQuickMenu() {
+        new AlertDialog.Builder(this).setTitle("Personal AI")
+                .setItems(new String[]{"Chats", "Memory", "Settings", "Model providers", "Search messages"},
+                        (dialog, which) -> {
+                            if (which == 0) showConversations();
+                            else if (which == 1) showMemories();
+                            else if (which == 2) showSettings();
+                            else if (which == 3) showProviders();
+                            else showGlobalSearch();
+                        }).show();
     }
 
     private void showConversations() {
