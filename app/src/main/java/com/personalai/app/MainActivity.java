@@ -56,14 +56,14 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
-    private int BG = Color.rgb(17, 19, 23);
-    private int SURFACE = Color.rgb(27, 30, 36);
-    private int SURFACE_HIGH = Color.rgb(34, 38, 46);
-    private int BORDER = Color.rgb(48, 53, 63);
-    private int USER_BUBBLE = Color.rgb(43, 51, 62);
-    private int TEXT = Color.rgb(244, 246, 249);
-    private int MUTED = Color.rgb(157, 166, 179);
-    private int ACCENT = Color.rgb(174, 226, 202);
+    private int BG = Color.rgb(33, 33, 33);
+    private int SURFACE = Color.rgb(42, 42, 42);
+    private int SURFACE_HIGH = Color.rgb(48, 48, 48);
+    private int BORDER = Color.rgb(66, 66, 66);
+    private int USER_BUBBLE = Color.rgb(48, 48, 48);
+    private int TEXT = Color.rgb(236, 236, 236);
+    private int MUTED = Color.rgb(171, 171, 171);
+    private int ACCENT = Color.rgb(236, 236, 236);
     private AppDb db;
     private SecretStore secrets;
     private OpenAiClient api;
@@ -116,23 +116,23 @@ public final class MainActivity extends Activity {
     private void loadTheme() {
         boolean light = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
         if (light) {
-            BG = Color.rgb(248, 249, 251);
-            SURFACE = Color.rgb(255, 255, 255);
-            SURFACE_HIGH = Color.rgb(241, 244, 247);
-            BORDER = Color.rgb(224, 228, 233);
-            USER_BUBBLE = Color.rgb(230, 239, 235);
-            TEXT = Color.rgb(27, 32, 38);
-            MUTED = Color.rgb(103, 112, 123);
-            ACCENT = Color.rgb(40, 112, 88);
+            BG = Color.rgb(255, 255, 255);
+            SURFACE = Color.rgb(247, 247, 248);
+            SURFACE_HIGH = Color.rgb(244, 244, 245);
+            BORDER = Color.rgb(226, 226, 228);
+            USER_BUBBLE = Color.rgb(244, 244, 245);
+            TEXT = Color.rgb(20, 20, 20);
+            MUTED = Color.rgb(105, 105, 105);
+            ACCENT = Color.rgb(25, 25, 25);
         } else {
-            BG = Color.rgb(17, 19, 23);
-            SURFACE = Color.rgb(27, 30, 36);
-            SURFACE_HIGH = Color.rgb(34, 38, 46);
-            BORDER = Color.rgb(48, 53, 63);
-            USER_BUBBLE = Color.rgb(43, 51, 62);
-            TEXT = Color.rgb(244, 246, 249);
-            MUTED = Color.rgb(157, 166, 179);
-            ACCENT = Color.rgb(174, 226, 202);
+            BG = Color.rgb(33, 33, 33);
+            SURFACE = Color.rgb(42, 42, 42);
+            SURFACE_HIGH = Color.rgb(48, 48, 48);
+            BORDER = Color.rgb(66, 66, 66);
+            USER_BUBBLE = Color.rgb(48, 48, 48);
+            TEXT = Color.rgb(236, 236, 236);
+            MUTED = Color.rgb(171, 171, 171);
+            ACCENT = Color.rgb(236, 236, 236);
         }
         configureMarkdown();
     }
@@ -141,8 +141,8 @@ public final class MainActivity extends Activity {
         ViewCompat.setOnApplyWindowInsetsListener(view, (target, windowInsets) -> {
             Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
             Insets ime = windowInsets.getInsets(WindowInsetsCompat.Type.ime());
-            target.setPadding(dp(16) + bars.left, dp(10) + bars.top,
-                    dp(16) + bars.right, dp(10) + Math.max(bars.bottom, ime.bottom));
+            target.setPadding(dp(16) + bars.left, dp(6) + bars.top,
+                    dp(16) + bars.right, dp(8) + Math.max(bars.bottom, ime.bottom));
             return windowInsets;
         });
         ViewCompat.requestApplyInsets(view);
@@ -169,23 +169,25 @@ public final class MainActivity extends Activity {
         root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(BG);
-        root.setPadding(dp(12), dp(6), dp(12), dp(8));
         setContentView(root);
         applyRootInsets(root);
 
         LinearLayout top = new LinearLayout(this);
         top.setGravity(Gravity.CENTER_VERTICAL);
         top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setPadding(0, 0, 0, dp(8));
-        Button menu = topButton("☰", v -> showConversations());
+        top.setPadding(0, 0, 0, dp(5));
+
+        Button menu = iconButton("☰", v -> showConversations());
         menu.setContentDescription("Open chats and navigation");
-        top.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        top.addView(menu, new LinearLayout.LayoutParams(dp(42), dp(44)));
 
         LinearLayout heading = new LinearLayout(this);
         heading.setOrientation(LinearLayout.VERTICAL);
         heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(10), 0, dp(4), 0);
-        titleView = text("New chat", 16, TEXT, true);
+        heading.setPadding(dp(8), 0, dp(4), 0);
+        titleView = text("New chat", 15, TEXT, true);
+        titleView.setMaxLines(1);
+        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
         subtitleView = text(activeProviderSummary(), 11, MUTED, false);
         subtitleView.setMaxLines(1);
         subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
@@ -193,29 +195,35 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
         subtitleParams.topMargin = dp(2);
         heading.addView(subtitleView, subtitleParams);
+        heading.setClickable(true);
+        heading.setFocusable(true);
+        heading.setBackground(rippleBackground(Color.TRANSPARENT, 12, Color.TRANSPARENT));
+        heading.setOnClickListener(v -> showProviders());
         top.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
 
-        Button newChat = topButton("＋", v -> {
-            if (generating || preparingRequest) { toast("Finish the current response before starting a new chat."); return; }
+        Button newChat = iconButton("＋", v -> {
+            if (generating || preparingRequest) {
+                toast("Finish the current response before starting a new chat.");
+                return;
+            }
             conversationId = db.createConversation();
             buildChat();
             refreshMessages();
         });
-        newChat.setTextSize(21);
+        newChat.setTextSize(22);
         newChat.setContentDescription("New chat");
-        top.addView(newChat, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        top.addView(newChat, new LinearLayout.LayoutParams(dp(42), dp(44)));
 
-        Button more = topButton("···", v -> showQuickMenu());
-        more.setTextSize(18);
+        Button more = iconButton("⋯", v -> showQuickMenu());
+        more.setTextSize(22);
         more.setContentDescription("More options");
-        LinearLayout.LayoutParams moreParams = new LinearLayout.LayoutParams(dp(44), dp(44));
-        moreParams.leftMargin = dp(6);
-        top.addView(more, moreParams);
+        top.addView(more, new LinearLayout.LayoutParams(dp(42), dp(44)));
         root.addView(top);
 
         statusView = text("", 11, MUTED, false);
-        statusView.setPadding(dp(4), 0, dp(4), dp(5));
-        root.addView(statusView, new LinearLayout.LayoutParams(-1, dp(22)));
+        statusView.setPadding(dp(4), dp(1), dp(4), dp(1));
+        statusView.setMinHeight(0);
+        root.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
 
         messageScroll = new ScrollView(this);
         messageScroll.setFillViewport(true);
@@ -223,15 +231,22 @@ public final class MainActivity extends Activity {
         messageScroll.setVerticalScrollBarEnabled(false);
         messageColumn = new LinearLayout(this);
         messageColumn.setOrientation(LinearLayout.VERTICAL);
-        messageColumn.setPadding(dp(4), dp(8), dp(4), dp(20));
+        messageColumn.setPadding(dp(2), dp(12), dp(2), dp(20));
+        messageColumn.setClipToPadding(false);
         messageScroll.addView(messageColumn, new ScrollView.LayoutParams(-1, -2));
         root.addView(messageScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         LinearLayout composerShell = new LinearLayout(this);
         composerShell.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
         composerShell.setOrientation(LinearLayout.HORIZONTAL);
-        composerShell.setPadding(dp(12), dp(8), dp(7), dp(8));
-        composerShell.setBackground(roundStroke(SURFACE_HIGH, 25, BORDER));
+        composerShell.setPadding(dp(9), dp(7), dp(7), dp(7));
+        composerShell.setBackground(roundStroke(SURFACE_HIGH, 27, BORDER));
+
+        Button quickActions = iconButton("＋", v -> showQuickMenu());
+        quickActions.setTextSize(23);
+        quickActions.setContentDescription("Open quick actions");
+        composerShell.addView(quickActions, new LinearLayout.LayoutParams(dp(42), dp(44)));
+
         composer = new EditText(this);
         composer.setTextColor(TEXT);
         composer.setHintTextColor(MUTED);
@@ -239,33 +254,34 @@ public final class MainActivity extends Activity {
         composer.setTextSize(16);
         composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         composer.setMinLines(1);
-        composer.setMaxLines(6);
-        composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        composer.setMaxLines(7);
+        composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         composer.setBackgroundColor(Color.TRANSPARENT);
-        composer.setPadding(dp(3), dp(7), dp(6), dp(7));
+        composer.setPadding(dp(5), dp(8), dp(7), dp(8));
+        composer.setOverScrollMode(View.OVER_SCROLL_NEVER);
         composerShell.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
 
-        sendButton = new Button(this);
-        sendButton.setText("↑");
-        sendButton.setTextSize(23);
+        sendButton = iconButton("↑", v -> {
+            if (generating) stopGeneration();
+            else sendMessage();
+        });
+        sendButton.setTextSize(24);
         sendButton.setTextColor(BG);
         sendButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        sendButton.setAllCaps(false);
-        sendButton.setMinWidth(dp(44));
-        sendButton.setMinimumWidth(dp(44));
-        sendButton.setPadding(0, 0, 0, dp(2));
-        sendButton.setBackground(round(ACCENT, 18));
+        sendButton.setBackground(round(ACCENT, 22));
         sendButton.setContentDescription("Send message");
-        sendButton.setOnClickListener(v -> { if (generating) stopGeneration(); else sendMessage(); });
         composerShell.addView(sendButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
+
         LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
         composerParams.topMargin = dp(8);
         root.addView(composerShell, composerParams);
 
-        TextView privacy = text("Saved on this device · Requests go to your selected provider", 10, MUTED, false);
+        TextView privacy = text("Chats stay on this device. Messages are sent to your selected provider.",
+                10, MUTED, false);
         privacy.setGravity(Gravity.CENTER);
-        privacy.setPadding(0, dp(7), 0, 0);
-        root.addView(privacy, new LinearLayout.LayoutParams(-1, dp(24)));
+        privacy.setPadding(0, dp(7), 0, dp(1));
+        root.addView(privacy, new LinearLayout.LayoutParams(-1, dp(20)));
         refreshTitle();
     }
 
@@ -466,35 +482,44 @@ public final class MainActivity extends Activity {
         messageColumn.removeAllViews();
         List<ChatMessage> items = db.messages(conversationId, 160);
         if (items.isEmpty()) showEmptyState();
-        else for (ChatMessage item : items) {
-            TextView view = addMessageBubble(item.role, item.content, item.createdAt, false);
-            attachMessageActions(view, item.role, item.content, item.id);
+        else {
+            messageColumn.setGravity(Gravity.TOP);
+            for (ChatMessage item : items) {
+                TextView view = addMessageBubble(item.role, item.content, item.createdAt, false);
+                attachMessageActions(view, item.role, item.content, item.id);
+            }
         }
         refreshTitle();
         scrollToBottom();
     }
 
     private void showEmptyState() {
+        messageColumn.setGravity(Gravity.CENTER);
         LinearLayout welcome = new LinearLayout(this);
         welcome.setOrientation(LinearLayout.VERTICAL);
         welcome.setGravity(Gravity.CENTER_HORIZONTAL);
-        welcome.setPadding(dp(12), dp(28), dp(12), dp(28));
-        TextView mark = text("✦", 30, ACCENT, true);
+        welcome.setPadding(dp(8), dp(20), dp(8), dp(28));
+
+        TextView mark = text("✳", 24, ACCENT, true);
         mark.setGravity(Gravity.CENTER);
-        mark.setBackground(roundStroke(SURFACE_HIGH, 24, BORDER));
-        welcome.addView(mark, new LinearLayout.LayoutParams(dp(58), dp(58)));
-        TextView heading = text("What can I help with?", 25, TEXT, true);
+        mark.setBackground(roundStroke(SURFACE_HIGH, 22, BORDER));
+        welcome.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
+
+        TextView heading = text("What can I help with?", 26, TEXT, true);
         heading.setGravity(Gravity.CENTER);
         LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-        headingParams.topMargin = dp(22);
+        headingParams.topMargin = dp(20);
         welcome.addView(heading, headingParams);
-        TextView subtitle = text("Ask a question, explore an idea, or get something done.", 14, MUTED, false);
+
+        TextView subtitle = text("Ask anything, explore an idea, or get something done.",
+                14, MUTED, false);
         subtitle.setGravity(Gravity.CENTER);
         subtitle.setLineSpacing(dp(3), 1f);
         LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
         subtitleParams.topMargin = dp(8);
-        subtitleParams.bottomMargin = dp(24);
+        subtitleParams.bottomMargin = dp(22);
         welcome.addView(subtitle, subtitleParams);
+
         addSuggestionRow(welcome, "Learn something", "Explain a topic clearly, with examples.",
                 "Write something", "Help me draft or improve a piece of writing.");
         addSuggestionRow(welcome, "Build a plan", "Turn an idea into practical next steps.",
@@ -543,50 +568,42 @@ public final class MainActivity extends Activity {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(userMessage ? Gravity.END : Gravity.START);
-        row.setPadding(0, dp(8), 0, dp(8));
+        row.setPadding(0, dp(userMessage ? 8 : 13), 0, dp(userMessage ? 8 : 13));
+
         LinearLayout wrap = new LinearLayout(this);
         wrap.setOrientation(LinearLayout.VERTICAL);
-        wrap.setPadding(0, dp(2), 0, dp(2));
-
-        if (!userMessage) {
-            LinearLayout identity = new LinearLayout(this);
-            identity.setOrientation(LinearLayout.HORIZONTAL);
-            identity.setGravity(Gravity.CENTER_VERTICAL);
-            TextView avatar = text("✦", 14, ACCENT, true);
-            avatar.setGravity(Gravity.CENTER);
-            avatar.setBackground(roundStroke(SURFACE_HIGH, 10, BORDER));
-            identity.addView(avatar, new LinearLayout.LayoutParams(dp(28), dp(28)));
-            TextView label = text(getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"), 13, TEXT, true);
-            LinearLayout.LayoutParams labelParams = new LinearLayout.LayoutParams(-2, -2);
-            labelParams.leftMargin = dp(9);
-            identity.addView(label, labelParams);
-            wrap.addView(identity);
-        }
 
         TextView body = text(content, 16, TEXT, false);
         body.setTextIsSelectable(true);
         body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        body.setLineSpacing(dp(3), 1.02f);
+        body.setLineSpacing(dp(4), 1.02f);
         body.setIncludeFontPadding(true);
+        body.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
+        body.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL);
+
         if (userMessage) {
-            body.setBackground(round(USER_BUBBLE, 20));
-            body.setPadding(dp(15), dp(12), dp(15), dp(12));
+            body.setBackground(roundStroke(USER_BUBBLE, 20, BORDER));
+            body.setPadding(dp(15), dp(11), dp(15), dp(11));
+            body.setMaxWidth(Math.max(dp(180), getResources().getDisplayMetrics().widthPixels - dp(92)));
         } else {
             body.setBackgroundColor(Color.TRANSPARENT);
-            body.setPadding(0, dp(11), 0, dp(2));
+            body.setPadding(0, dp(1), 0, dp(1));
+            if (content.isEmpty()) {
+                body.setText("Thinking…");
+                body.setTextColor(MUTED);
+            }
         }
+
         if (!content.isEmpty() && !userMessage && markdown != null) markdown.setMarkdown(body, content);
-        else body.setText(content.isEmpty() ? " " : content);
+        else if (!content.isEmpty()) body.setText(content);
+
         LinearLayout.LayoutParams bodyParams = userMessage
                 ? new LinearLayout.LayoutParams(-2, -2)
                 : new LinearLayout.LayoutParams(-1, -2);
-        if (userMessage) bodyParams.width = Math.min(dp(320), getResources().getDisplayMetrics().widthPixels - dp(64));
         wrap.addView(body, bodyParams);
-        TextView time = text(android.text.format.DateFormat.format("h:mm a", timestamp).toString(), 10, MUTED, false);
-        time.setGravity(userMessage ? Gravity.END : Gravity.START);
-        time.setPadding(0, dp(5), 0, 0);
-        wrap.addView(time);
-        row.addView(wrap, userMessage ? new LinearLayout.LayoutParams(-2, -2) : new LinearLayout.LayoutParams(-1, -2));
+        row.addView(wrap, userMessage
+                ? new LinearLayout.LayoutParams(-2, -2)
+                : new LinearLayout.LayoutParams(-1, -2));
         messageColumn.addView(row, new LinearLayout.LayoutParams(-1, -2));
         return body;
     }
@@ -598,24 +615,29 @@ public final class MainActivity extends Activity {
             actions.setOrientation(LinearLayout.HORIZONTAL);
             actions.setGravity(Gravity.CENTER_VERTICAL);
             actions.setPadding(0, dp(5), 0, 0);
-            TextView copy = text("⧉  Copy", 11, MUTED, true);
-            copy.setPadding(dp(8), dp(7), dp(12), dp(7));
-            copy.setBackground(roundStroke(SURFACE, 12, BORDER));
+
+            TextView copy = text("⧉", 17, MUTED, true);
+            copy.setGravity(Gravity.CENTER);
+            copy.setContentDescription("Copy response");
+            copy.setBackground(rippleBackground(Color.TRANSPARENT, 10, Color.TRANSPARENT));
             copy.setOnClickListener(v -> {
                 ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
                 clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
                 toast("Copied to clipboard");
             });
-            actions.addView(copy);
-            TextView regenerate = text("↻  Regenerate", 11, MUTED, true);
-            regenerate.setPadding(dp(10), dp(7), dp(12), dp(7));
-            regenerate.setBackground(roundStroke(SURFACE, 12, BORDER));
-            LinearLayout.LayoutParams regenerateParams = new LinearLayout.LayoutParams(-2, -2);
-            regenerateParams.leftMargin = dp(8);
+            actions.addView(copy, new LinearLayout.LayoutParams(dp(38), dp(34)));
+
+            TextView regenerate = text("↻", 19, MUTED, true);
+            regenerate.setGravity(Gravity.CENTER);
+            regenerate.setContentDescription("Regenerate response");
+            regenerate.setBackground(rippleBackground(Color.TRANSPARENT, 10, Color.TRANSPARENT));
+            LinearLayout.LayoutParams regenerateParams = new LinearLayout.LayoutParams(dp(38), dp(34));
+            regenerateParams.leftMargin = dp(4);
             actions.addView(regenerate, regenerateParams);
             regenerate.setOnClickListener(v -> regenerate(messageId));
             parent.addView(actions);
         }
+
         anchor.setOnLongClickListener(v -> {
             ArrayList<String> choices = new ArrayList<>();
             choices.add("Copy");
@@ -1732,7 +1754,8 @@ public final class MainActivity extends Activity {
         sendButton.setText(generating ? "■" : (preparingRequest ? "…" : "↑"));
         sendButton.setEnabled(!preparingRequest);
         sendButton.setTextSize(21);
-        sendButton.setBackground(round(generating ? Color.rgb(222, 130, 130) : ACCENT, 20));
+        sendButton.setTextColor(BG);
+        sendButton.setBackground(round(generating ? Color.rgb(220, 120, 120) : ACCENT, 22));
     }
     private void scrollToBottom() {
         if (messageScroll != null) messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
@@ -1837,6 +1860,24 @@ public final class MainActivity extends Activity {
         layout.setPadding(dp(2), dp(4), dp(2), dp(8));
         return layout;
     }
+    private Button iconButton(String label, View.OnClickListener action) {
+        Button button = new Button(this);
+        button.setText(label);
+        button.setTextSize(20);
+        button.setTextColor(TEXT);
+        button.setTypeface(Typeface.DEFAULT, Typeface.NORMAL);
+        button.setAllCaps(false);
+        button.setMinWidth(0);
+        button.setMinimumWidth(0);
+        button.setMinHeight(dp(40));
+        button.setPadding(0, 0, 0, dp(1));
+        button.setBackground(rippleBackground(Color.TRANSPARENT, 22, Color.TRANSPARENT));
+        button.setStateListAnimator(null);
+        button.setFocusable(true);
+        button.setOnClickListener(action);
+        return button;
+    }
+
     private Button topButton(String label, View.OnClickListener action) {
         Button button = new Button(this);
         button.setText(label);
@@ -1848,6 +1889,7 @@ public final class MainActivity extends Activity {
         button.setMinHeight(dp(40));
         button.setPadding(dp(12), 0, dp(12), 0);
         button.setBackground(rippleBackground(SURFACE, 14, BORDER));
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setStateListAnimator(null);
         button.setFocusable(true);
         button.setOnClickListener(action);
