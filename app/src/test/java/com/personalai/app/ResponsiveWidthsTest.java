@@ -146,8 +146,8 @@ public final class ResponsiveWidthsTest {
         view.draw(new Canvas(bitmap));
 
         File working = new File(System.getProperty("user.dir"));
-        File appDirectory = new File(working, "app/src/main");
-        if (!appDirectory.isDirectory()) appDirectory = working;
+        File appDirectory = new File(working, "app");
+        if (!new File(appDirectory, "build.gradle").isFile()) appDirectory = working;
         File outputDirectory = new File(appDirectory, "build/reports/ui-snapshots");
         if (!outputDirectory.exists() && !outputDirectory.mkdirs()) {
             throw new IllegalStateException("Could not create UI screenshot directory.");
