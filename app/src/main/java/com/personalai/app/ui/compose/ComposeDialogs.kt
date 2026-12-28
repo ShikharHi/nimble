@@ -69,7 +69,10 @@ internal fun MemoryEditorDialog(memory: AppDb.Memory?, onDismiss: () -> Unit, on
         onDismissRequest = onDismiss,
         title = { Text(if (memory == null) "Add memory" else "Edit memory") },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(
+                Modifier.heightIn(max = 320.dp).verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
                 OutlinedTextField(category, { category = it }, label = { Text("Category") }, singleLine = true)
                 OutlinedTextField(content, { content = it }, label = { Text("What should be remembered?") }, minLines = 3)
             }
