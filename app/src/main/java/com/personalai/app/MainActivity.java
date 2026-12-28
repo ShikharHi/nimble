@@ -36,8 +36,7 @@ import com.personalai.app.data.repositories.ProviderRepository;
 import com.personalai.app.memory.MemoryManager;
 import com.personalai.app.memory.MemoryBackupManager;
 import com.personalai.app.chat.ChatController;
-import com.personalai.app.ui.providers.ProviderEditor;
-import com.personalai.app.ui.providers.ProvidersScreen;
+import com.personalai.app.ui.providers.ProviderScreenController;
 import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationsScreen;
@@ -57,8 +56,6 @@ import io.noties.markwon.syntax.Prism4jThemeDarkula;
 import io.noties.markwon.syntax.Prism4jThemeDefault;
 import io.noties.prism4j.Prism4j;
 
-import org.json.JSONArray;
-import org.json.JSONObject;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -726,21 +723,23 @@ public final class MainActivity extends Activity {
         memoryScreenVisible = false;
         conversationScreenVisible = false;
 
-        ProvidersScreen screen = new ProvidersScreen(this, BG, SURFACE, BORDER, TEXT, MUTED,
-                ACCENT, providerRepository.all(), activeProviderId, new ProvidersScreen.Listener() {
+        ProviderScreenController controller = new ProviderScreenController(this,
+                providerRepository, background, BG, SURFACE, BORDER, TEXT, MUTED, ACCENT,
+                new ProviderScreenController.Listener() {
                     @Override public void onBack() { closeProviderScreen(); }
-                    @Override public void onAddProvider() { createProvider(); }
-                    @Override public void onUseProvider(ApiConfig config) {
+                    @Override public void onActivated(ApiConfig config) {
                         activeProviderId = config.id;
-                        preferences.shared().edit()
-                                .putString("active_provider", activeProviderId).apply();
                         showProviders();
                         toast("Using " + config.name);
                     }
-                    @Override public void onEditProvider(ApiConfig config) { editProvider(config, false); }
-                    @Override public void onMore(ApiConfig config) { showProviderActions(config); }
+                    @Override public void onSaved() {
+                        activeProviderId = providerRepository.activeId();
+                        if (providerScreenVisible) showProviders();
+                        else refreshTitle();
+                    }
+                    @Override public void onToast(String message) { toast(message); }
                 });
-        root = (LinearLayout) screen.view();
+        root = (LinearLayout) controller.show();
         setContentView(root);
         applyRootInsets(root);
     }
@@ -751,83 +750,13 @@ public final class MainActivity extends Activity {
         else { buildChat(); refreshMessages(); }
     }
 
-    private void createProvider() {
-        ApiConfig config = new ApiConfig();
-        config.id = UUID.randomUUID().toString();
-        config.name = "My provider";
-        config.baseUrl = "";
-        config.model = "";
-        config.systemPrompt = "";
-        config.headers = "";
-        editProvider(config, true);
-    }
 
-    private void showProviderActions(ApiConfig config) {
-        new AlertDialog.Builder(this).setTitle(config.name)
-                .setItems(new String[]{"Use provider", "Edit", "Test connection", "Delete"},
-                        (dialog, action) -> {
-                            if (action == 0) {
-                                activeProviderId = config.id;
-                                providerRepository.setActiveId(activeProviderId);
-                                showProviders();
-                                toast("Using " + config.name);
-                            } else if (action == 1) editProvider(config, false);
-                            else if (action == 2) testProvider(config);
-                            else new AlertDialog.Builder(this).setMessage("Remove " + config.name + "?")
-                                    .setNegativeButton("Cancel", null)
-                                    .setPositiveButton("Remove", (d, w) -> {
-                                        providerRepository.delete(config.id);
-                                        if (config.id.equals(activeProviderId)) {
-                                            activeProviderId = "";
-                                            providerRepository.setActiveId("");
-                                        }
-                                        showProviders();
-                                    }).show();
-                        }).show();
-    }
 
-    private void editProvider(ApiConfig old, boolean create) {
-        ApiConfig config = new ApiConfig();
-        config.id = old.id; config.name = old.name; config.baseUrl = old.baseUrl; config.model = old.model;
-        config.systemPrompt = old.systemPrompt; config.headers = old.headers; config.temperature = old.temperature;
-        config.maxTokens = old.maxTokens; config.contextWindow = old.contextWindow; config.timeoutSeconds = old.timeoutSeconds;
-        config.streaming = old.streaming;
-        try { config.token = providerRepository.readToken(old.id); }
-        catch (Exception e) { toast("Could not read the saved token: " + e.getMessage()); return; }
-        new ProviderEditor(this, config, create, BG, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
-                new ProviderEditor.Listener() {
-                    @Override public void onSave(ApiConfig saved) throws Exception {
-                        providerRepository.save(saved);
-                        if (activeProviderId.isEmpty() || create) {
-                            activeProviderId = saved.id;
-                            preferences.shared().edit().putString("active_provider", activeProviderId).apply();
-                        }
-                        if (providerScreenVisible) showProviders();
-                        else refreshTitle();
-                        toast("Provider saved.");
-                    }
 
-                    @Override public void onTest(ApiConfig test) {
-                        testProvider(test);
-                    }
-                }).show();
-    }
 
-    private void testProvider(ApiConfig config) {
-        if (config.token == null || config.token.trim().isEmpty()) { toast("Add an API token first."); return; }
-        toast("Testing provider…");
-        background.execute(() -> {
-            try {
-                JSONArray messages = new JSONArray();
-                messages.put(new JSONObject().put("role", "user").put("content", "Reply with the word OK."));
-                new OpenAiClient().complete(config, messages);
-                runOnUiThread(() -> { if (!destroyed) toast("Connection successful."); });
-            } catch (Exception e) {
-                String message = e.getMessage() == null ? "Connection failed." : e.getMessage();
-                runOnUiThread(() -> { if (!destroyed) toast("Connection failed: " + message); });
-            }
-        });
-    }
+
+
+
 
     private ApiConfig activeConfig() {
         try {
