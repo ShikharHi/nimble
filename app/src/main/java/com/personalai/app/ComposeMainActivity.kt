@@ -427,7 +427,9 @@ class ComposeMainActivity : ComponentActivity() {
             page = AppPage.Providers
             return null
         }
-        val localEndpoint = config.baseUrl.startsWith("http://127.0.0.1") || config.baseUrl.startsWith("http://localhost")
+        val baseUrl = config.baseUrl.orEmpty()
+        val model = config.model.orEmpty()
+        val localEndpoint = baseUrl.startsWith("http://127.0.0.1") || baseUrl.startsWith("http://localhost")
         if (config.token.isNullOrBlank() && !localEndpoint) {
             toast("Add an API token for this provider.")
             page = AppPage.Providers
@@ -445,7 +447,7 @@ class ComposeMainActivity : ComponentActivity() {
                 }
             }
             return agentBackend.provider(
-                config.name ?: "Provider", config.baseUrl, config.model, config.token ?: "",
+                config.name ?: "Provider", baseUrl, model, config.token ?: "",
                 headers, config.temperature, config.maxTokens, config.timeoutSeconds,
                 config.systemPrompt ?: ""
             )
