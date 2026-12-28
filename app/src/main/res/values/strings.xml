@@ -1,0 +1,4 @@
+<resources>
+    <string name="app_name">Nimble</string>
+    <string name="nimble_accessibility_description">Allows Nimble to inspect the visible screen and perform actions only when you explicitly approve them.</string>
+</resources>

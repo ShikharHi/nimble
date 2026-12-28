@@ -41,7 +41,7 @@ internal fun ProvidersPage(
         Text("API credentials are encrypted with Android Keystore and are not stored in plain text.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(bottom = 14.dp))
         if (providers.isEmpty()) EmptyState("No providers connected", "Add an OpenAI-compatible provider to start chatting.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
-            items(providers, key = { it.id }) { config ->
+            items(providers, key = { it.id ?: it.name ?: it.baseUrl ?: "provider" }) { config ->
                 var menu by remember { mutableStateOf(false) }
                 Surface(
                     color = MaterialTheme.colorScheme.surface,

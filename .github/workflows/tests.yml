@@ -27,7 +27,7 @@ jobs:
           gradle-version: "8.9"
       - name: Check legacy build script syntax
         run: sh -n build.sh
-      - name: Run core and mock-provider tests
+      - name: Run Kotlin Android unit tests
         run: sh tests/run.sh
       - name: Compile Android debug APK
         run: gradle --no-daemon :app:assembleDebug
@@ -45,13 +45,11 @@ jobs:
             exit 1
           fi
           echo "Universal APK contains ARM64 and ARMv7 libraries only."
-      - name: Run Android SQLite tests with Robolectric
-        run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload installable debug APK
         if: success()
         uses: actions/upload-artifact@v4
         with:
-          name: personal-ai-android-debug-apks
+          name: nimble-android-debug-apks
           path: app/build/outputs/apk/debug/*.apk
           if-no-files-found: error
           retention-days: 7

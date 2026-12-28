@@ -56,7 +56,19 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
-import com.personalai.app.chat.ChatController
+import com.personalai.app.agent.AgentBackend
+import com.personalai.app.agent.model.AgentEvent
+import com.personalai.app.agent.model.AgentProvider
+import com.personalai.app.agent.model.AgentToolCall
+import com.personalai.app.agent.runtime.ToolApproval
+import androidx.lifecycle.lifecycleScope
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlin.coroutines.resume
 import com.personalai.app.core.PersonalizationBuilder
 import com.personalai.app.data.preferences.AppPreferences
 import com.personalai.app.data.repositories.ProviderRepository
@@ -93,7 +105,10 @@ class ComposeMainActivity : ComponentActivity() {
     private lateinit var embeddingEngine: LocalEmbeddingEngine
     private lateinit var memoryManager: MemoryManager
     private lateinit var memoryBackup: MemoryBackupController
-    private lateinit var chatController: ChatController
+    private lateinit var agentBackend: AgentBackend
+    private var agentJob: Job? = null
+    private var agentConversationId: String = ""
+    private var approvalDialog: android.app.AlertDialog? = null
     private val background: ExecutorService = Executors.newFixedThreadPool(3)
 
     private var page by mutableStateOf(AppPage.Chat)
@@ -150,60 +165,13 @@ class ComposeMainActivity : ComponentActivity() {
         )
         refreshProviderState()
         refreshMemoryState()
+        agentBackend = AgentBackend(this, db, ToolApproval { call -> requestToolApproval(call) }) { query ->
+            if (memoryManager.isSemanticRetrievalEnabled() && embeddingEngine.isInstalled()) {
+                runCatching { embeddingEngine.embed(query) }.getOrNull()
+            } else null
+        }
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
-        chatController = ChatController(
-            db, OpenAiClient(), embeddingEngine, preferences, background,
-            { action -> runOnUiThread(action) },
-            object : ChatController.Listener {
-                override fun isConversationVisible(id: String): Boolean = !hasBeenDestroyed && id == conversationId
-                override fun onStateChanged(preparing: Boolean, generating: Boolean) {
-                    isPreparing = preparing
-                    isPreparingForVisibleConversation =
-                        chatController.isPreparingForConversation(conversationId)
-                    isGenerating = generating
-                }
-                override fun onStatus(status: String) { statusText = status }
-                override fun onToast(message: String) = toast(message)
-                override fun onSemanticMemorySuggestion(lastUserMessage: String) {
-                    semanticSuggestionMessage = lastUserMessage
-                    semanticSuggestionOpen = true
-                }
-                override fun onAssistantStarted() {
-                    isPreparingForVisibleConversation = false
-                    inlineError = ""
-                    streamText = ""
-                    isStreaming = true
-                }
-                override fun onAssistantText(fullText: String) { streamText = fullText }
-                override fun onAssistantCompleted(content: String, messageId: Long) {
-                    isStreaming = false
-                    streamText = ""
-                    refreshMessages()
-                    refreshChats()
-                }
-                override fun onAssistantEmpty() {
-                    isStreaming = false
-                    streamText = ""
-                    inlineError = "The provider returned an empty response."
-                }
-                override fun onAssistantFailed(partialContent: String, messageId: Long, error: String) {
-                    isStreaming = false
-                    streamText = ""
-                    refreshMessages()
-                    inlineError = if (partialContent.isBlank()) "Request failed: " + error else ""
-                }
-                override fun onScrollToBottom() { /* LazyColumn follows the latest item. */ }
-                override fun onQueueMemoryExtraction(config: ApiConfig, targetConversation: String) {
-                    memoryManager.scheduleExtraction(config, targetConversation)
-                    if (memoryManager.isAutomaticSaveEnabled()) memoryStatus = "Memory update queued in the background."
-                }
-                override fun onTitleRefresh() {
-                    refreshChats()
-                    conversationTitle = db.conversationTitle(conversationId)
-                }
-            }
-        )
         refreshChats()
         refreshMessages()
         setContent {
@@ -307,7 +275,7 @@ class ComposeMainActivity : ComponentActivity() {
                     },
                     semanticSuggestionOpen = semanticSuggestionOpen,
                     semanticSuggestionMessage = semanticSuggestionMessage,
-                    onDismissSemanticSuggestion = { semanticSuggestionOpen = false; chatController.dismissSemanticMemorySuggestion() },
+                    onDismissSemanticSuggestion = { semanticSuggestionOpen = false; preferences.putBoolean("semantic_prompt_dismissed", true) },
                     onAcceptSemanticSuggestion = { semanticSuggestionOpen = false; installEmbeddingModel() }
                 )
             }
@@ -365,7 +333,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun createNewChat() {
-        if (chatController.isGenerating || chatController.isPreparing) {
+        if (agentJob?.isActive == true) {
             toast("Finish the current response before starting a new chat.")
             drawerOpen = false
             return
@@ -384,12 +352,12 @@ class ComposeMainActivity : ComponentActivity() {
         if (messageId <= 0L) scrollTargetMessageId = -1L
         page = AppPage.Chat
         inlineError = ""
-        isPreparing = chatController.isPreparing
-        isPreparingForVisibleConversation = chatController.isPreparingForConversation(id)
-        isGenerating = chatController.isGenerating
-        isStreaming = chatController.isGeneratingForConversation(id)
-        streamText = if (isStreaming) chatController.currentDraftText() else ""
-        statusText = if (isStreaming) "Thinking…" else ""
+        isPreparing = false
+        isPreparingForVisibleConversation = false
+        isGenerating = agentJob?.isActive == true && agentConversationId == id
+        isStreaming = false
+        streamText = ""
+        statusText = if (isGenerating) "Nimble is working…" else ""
         refreshMessages()
         drawerOpen = false
     }
@@ -397,43 +365,175 @@ class ComposeMainActivity : ComponentActivity() {
     private fun sendMessage(raw: String): Boolean {
         val value = raw.trim()
         if (value.isEmpty()) return false
-        if (chatController.isPreparing || chatController.isGenerating) {
-            toast("Wait for the current response to finish.")
+        if (agentJob?.isActive == true) {
+            toast("Wait for the current task to finish.")
             return false
         }
+        val provider = activeAgentProvider() ?: return false
+        maybeSuggestSemanticMemory(value)
+        db.addMessage(conversationId, "user", value)
+        refreshMessages()
+        inlineError = ""
+        startAgentRun(provider, conversationId, value)
+        return true
+    }
+
+
+    private fun maybeSuggestSemanticMemory(message: String) {
+        if (embeddingEngine.isInstalled() ||
+            preferences.getBoolean("semantic_memory", false) ||
+            preferences.getBoolean("semantic_prompt_dismissed", false) ||
+            !looksLikeMemoryRecall(message)) return
+        semanticSuggestionMessage = message
+        semanticSuggestionOpen = true
+    }
+
+    private fun looksLikeMemoryRecall(message: String): Boolean {
+        val value = message.lowercase()
+        return listOf("last week", "previous chat", "earlier conversation", "what did i tell",
+            "what did i say", "what did we decide", "we discussed", "remember when",
+            "from our last", "in a previous").any(value::contains)
+    }
+
+    private fun activeAgentProvider(): AgentProvider? {
         val config = try {
             providerRepository.activeConfig()
         } catch (error: Exception) {
             toast("Could not read the saved provider token. Check your provider settings.")
-            return false
+            return null
         }
-        if (config == null || config.baseUrl.isNullOrBlank() ||
-            config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
+        if (config == null || config.baseUrl.isNullOrBlank() || config.model.isNullOrBlank()) {
             toast("Connect a model provider before sending a message.")
             page = AppPage.Providers
-            return false
+            return null
+        }
+        val baseUrl = config.baseUrl.orEmpty()
+        val model = config.model.orEmpty()
+        val localEndpoint = baseUrl.startsWith("http://127.0.0.1") || baseUrl.startsWith("http://localhost")
+        if (config.token.isNullOrBlank() && !localEndpoint) {
+            toast("Add an API token for this provider.")
+            page = AppPage.Providers
+            return null
         }
         try {
             PersonalizationBuilder.apply(config, preferences)
+            val headers = LinkedHashMap<String, String>()
+            if (!config.headers.isNullOrBlank()) {
+                val json = JSONObject(config.headers)
+                val keys = json.keys()
+                while (keys.hasNext()) {
+                    val key = keys.next()
+                    headers[key] = json.getString(key)
+                }
+            }
+            return agentBackend.provider(
+                config.name ?: "Provider", baseUrl, model, config.token ?: "",
+                headers, config.temperature, config.maxTokens, config.timeoutSeconds,
+                config.systemPrompt ?: ""
+            )
         } catch (error: Exception) {
-            toast("Could not prepare your assistant settings: " + (error.message ?: "unknown error"))
-            return false
+            toast("Could not prepare the agent provider: " + (error.message ?: "unknown error"))
+            return null
         }
-        db.addMessage(conversationId, "user", value)
-        refreshMessages()
-        inlineError = ""
-        try {
-            chatController.generate(config, conversationId)
-        } catch (error: Exception) {
-            inlineError = "Could not start the request: " + (error.message ?: "unknown error")
-            toast(inlineError)
-        }
-        return true
     }
 
+    private fun startAgentRun(provider: AgentProvider, targetConversationId: String, userText: String) {
+        agentJob?.cancel()
+        agentConversationId = targetConversationId
+        isPreparing = true
+        isPreparingForVisibleConversation = targetConversationId == conversationId
+        isGenerating = true
+        isStreaming = false
+        streamText = ""
+        statusText = "Preparing Nimble…"
+        inlineError = ""
+        agentJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val result = agentBackend.runtime.run(provider, targetConversationId, userText, onEvent = { event ->
+                    withContext(Dispatchers.Main) {
+                        when (event) {
+                            is AgentEvent.Thinking -> {
+                                isPreparing = false
+                                isPreparingForVisibleConversation = false
+                                statusText = if (event.step == 1) "Thinking…" else "Continuing task · step " + event.step
+                            }
+                            is AgentEvent.ToolRequested -> statusText = "Preparing " + event.call.name + "…"
+                            is AgentEvent.AwaitingApproval -> statusText = "Waiting for your approval · " + event.call.name
+                            is AgentEvent.ToolStarted -> statusText = "Using " + event.call.name + "…"
+                            is AgentEvent.ToolCompleted -> statusText = "Finished " + event.call.name
+                            is AgentEvent.ToolFailed -> statusText = "Tool failed · " + event.call.name
+                            is AgentEvent.Completed -> statusText = ""
+                            is AgentEvent.Failed -> statusText = "Task failed"
+                        }
+                    }
+                })
+                withContext(Dispatchers.Main) {
+                    db.addMessage(targetConversationId, "assistant", result.answer)
+                    if (conversationId == targetConversationId) refreshMessages()
+                    refreshChats()
+                    isPreparing = false
+                    isPreparingForVisibleConversation = false
+                    isGenerating = false
+                    isStreaming = false
+                    streamText = ""
+                    statusText = ""
+                    agentJob = null
+                }
+            } catch (cancelled: CancellationException) {
+                withContext(Dispatchers.Main) {
+                    isPreparing = false
+                    isPreparingForVisibleConversation = false
+                    isGenerating = false
+                    isStreaming = false
+                    statusText = "Task stopped"
+                    agentJob = null
+                }
+            } catch (error: Exception) {
+                withContext(Dispatchers.Main) {
+                    isPreparing = false
+                    isPreparingForVisibleConversation = false
+                    isGenerating = false
+                    isStreaming = false
+                    statusText = "Task failed"
+                    inlineError = "Nimble could not complete the task: " + (error.message ?: "unknown error")
+                    agentJob = null
+                }
+            }
+        }
+    }
+
+    private suspend fun requestToolApproval(call: AgentToolCall): Boolean =
+        suspendCancellableCoroutine { continuation ->
+            runOnUiThread {
+                if (isFinishing || isDestroyed) {
+                    if (continuation.isActive) continuation.resume(false)
+                    return@runOnUiThread
+                }
+                val dialog = android.app.AlertDialog.Builder(this)
+                    .setTitle("Allow Nimble to act?")
+                    .setMessage(call.name + "\n\n" + call.arguments.toString(2))
+                    .setPositiveButton("Allow") { _, _ -> if (continuation.isActive) continuation.resume(true) }
+                    .setNegativeButton("Deny") { _, _ -> if (continuation.isActive) continuation.resume(false) }
+                    .setOnCancelListener { if (continuation.isActive) continuation.resume(false) }
+                    .create()
+                approvalDialog = dialog
+                dialog.setOnDismissListener { if (approvalDialog === dialog) approvalDialog = null }
+                dialog.show()
+                continuation.invokeOnCancellation { runOnUiThread { dialog.dismiss() } }
+            }
+        }
+
     private fun stopGeneration() {
-        chatController.stop()
-        refreshMessages()
+        approvalDialog?.dismiss()
+        approvalDialog = null
+        agentJob?.cancel()
+        agentJob = null
+        isPreparing = false
+        isPreparingForVisibleConversation = false
+        isGenerating = false
+        isStreaming = false
+        streamText = ""
+        statusText = "Task stopped"
     }
 
     private fun copyMessage(content: String) {
@@ -445,7 +545,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun regenerateAssistant(messageId: Long) {
-        if (chatController.isGenerating || chatController.isPreparing) {
+        if (agentJob?.isActive == true) {
             toast("Stop the current response first.")
             return
         }
@@ -464,7 +564,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun editUserMessage(messageId: Long, updatedText: String) {
-        if (chatController.isGenerating || chatController.isPreparing) {
+        if (agentJob?.isActive == true) {
             toast("Wait for the current response to finish before editing.")
             return
         }
@@ -482,39 +582,34 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun requestAssistantTurn(targetConversationId: String) {
-        val config = try {
-            providerRepository.activeConfig()
-        } catch (_: Exception) {
-            null
-        }
-        if (config == null || config.baseUrl.isNullOrBlank() ||
-            config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
-            toast("Choose a provider with a valid endpoint, model, and API token.")
-            page = AppPage.Providers
-            refreshProviderState()
+        if (agentJob?.isActive == true) {
+            toast("Stop the current task first.")
             return
         }
-        try {
-            PersonalizationBuilder.apply(config, preferences)
-            chatController.generate(config, targetConversationId)
-        } catch (error: Exception) {
-            inlineError = "Could not start the request: " + (error.message ?: "unknown error")
-            toast(inlineError)
+        val provider = activeAgentProvider() ?: return
+        val latest = db.messages(targetConversationId, 1).lastOrNull()
+        if (latest == null || latest.role != "user") {
+            toast("There is no user message to send.")
+            return
         }
+        startAgentRun(provider, targetConversationId, latest.content)
     }
-
 
     private fun openProviderEditor(config: ApiConfig?) {
         if (config == null) {
             providerDraft = ProviderDraft(UUID.randomUUID().toString(), "My provider", "", "", "", "", "", isNew = true)
             return
         }
-        val token = try { providerRepository.readToken(config.id) } catch (error: Exception) {
+        val providerId = config.id ?: run {
+            toast("This provider has no saved ID. Re-save it in provider settings.")
+            return
+        }
+        val token = try { providerRepository.readToken(providerId) } catch (error: Exception) {
             toast("Could not read the saved token.")
             return
         }
         providerDraft = ProviderDraft(
-            config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "",
+            providerId, config.name ?: "", config.baseUrl ?: "", config.model ?: "",
             token ?: "", config.systemPrompt ?: "", config.headers ?: "",
             config.temperature.toString(), config.maxTokens.toString(), config.timeoutSeconds.toString(),
             config.contextWindow.toString(), config.streaming
@@ -522,8 +617,9 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun saveProvider(draft: ProviderDraft) {
-        if (draft.name.isBlank() || draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
-            toast("Name, API URL, model ID, and token are required.")
+        val localEndpoint = draft.baseUrl.startsWith("http://127.0.0.1") || draft.baseUrl.startsWith("http://localhost")
+        if (draft.name.isBlank() || draft.baseUrl.isBlank() || draft.model.isBlank() || (draft.token.isBlank() && !localEndpoint)) {
+            toast("Name, API URL, and model are required; remote providers also need a token.")
             return
         }
         val config = ApiConfig().apply {
@@ -554,13 +650,18 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun testProviderConfig(config: ApiConfig) {
-        val token = try { providerRepository.readToken(config.id) } catch (_: Exception) { "" }
-        testProvider(ProviderDraft(config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
+        val providerId = config.id ?: run {
+            toast("This provider has no saved ID.")
+            return
+        }
+        val token = try { providerRepository.readToken(providerId) } catch (_: Exception) { "" }
+        testProvider(ProviderDraft(providerId, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
     }
 
     private fun testProvider(draft: ProviderDraft) {
-        if (draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
-            toast("Enter the API URL, model ID, and token first.")
+        val localEndpoint = draft.baseUrl.startsWith("http://127.0.0.1") || draft.baseUrl.startsWith("http://localhost")
+        if (draft.baseUrl.isBlank() || draft.model.isBlank() || (draft.token.isBlank() && !localEndpoint)) {
+            toast("Enter the API URL and model ID; remote providers also need a token.")
             return
         }
         val config = ApiConfig().apply {
@@ -705,7 +806,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun createReplacementChat() {
-        chatController.cancelForConversation(conversationId)
+        if (agentConversationId == conversationId) stopGeneration()
         conversationId = db.createConversation()
         page = AppPage.Chat
         refreshMessages()
@@ -722,7 +823,9 @@ class ComposeMainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         hasBeenDestroyed = true
-        if (::chatController.isInitialized) chatController.close()
+        approvalDialog?.dismiss()
+        agentJob?.cancel()
+        if (::agentBackend.isInitialized) agentBackend.close()
         background.shutdownNow()
         if (::embeddingEngine.isInitialized) embeddingEngine.close()
         if (::db.isInitialized) db.close()
