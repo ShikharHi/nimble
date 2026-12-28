@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkInfo;
 
 import com.personalai.app.ui.providers.ProviderEditor;
+import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.components.LineIconDrawable;
 
@@ -121,25 +122,15 @@ public final class MainActivity extends Activity {
 
     private void loadTheme() {
         boolean light = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
-        if (light) {
-            BG = Color.rgb(255, 255, 255);
-            SURFACE = Color.rgb(247, 247, 248);
-            SURFACE_HIGH = Color.rgb(244, 244, 245);
-            BORDER = Color.rgb(226, 226, 228);
-            USER_BUBBLE = Color.rgb(244, 244, 245);
-            TEXT = Color.rgb(20, 20, 20);
-            MUTED = Color.rgb(105, 105, 105);
-            ACCENT = Color.rgb(25, 25, 25);
-        } else {
-            BG = Color.rgb(33, 33, 33);
-            SURFACE = Color.rgb(42, 42, 42);
-            SURFACE_HIGH = Color.rgb(48, 48, 48);
-            BORDER = Color.rgb(66, 66, 66);
-            USER_BUBBLE = Color.rgb(48, 48, 48);
-            TEXT = Color.rgb(236, 236, 236);
-            MUTED = Color.rgb(171, 171, 171);
-            ACCENT = Color.rgb(236, 236, 236);
-        }
+        ThemeManager.Palette palette = ThemeManager.palette(light);
+        BG = palette.background;
+        SURFACE = palette.surface;
+        SURFACE_HIGH = palette.surfaceHigh;
+        BORDER = palette.border;
+        USER_BUBBLE = palette.userBubble;
+        TEXT = palette.text;
+        MUTED = palette.muted;
+        ACCENT = palette.accent;
         configureMarkdown();
     }
 
@@ -155,10 +146,8 @@ public final class MainActivity extends Activity {
     }
 
     private void applyWindowTheme() {
-        getWindow().setStatusBarColor(BG);
-        getWindow().setNavigationBarColor(BG);
-        getWindow().getDecorView().setSystemUiVisibility(getPreferences(MODE_PRIVATE).getBoolean("light_theme", false)
-                ? View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR : 0);
+        boolean light = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
+        ThemeManager.applySystemBars(getWindow(), light, BG);
     }
 
     private void configureMarkdown() {
