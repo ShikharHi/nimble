@@ -20,7 +20,7 @@ jobs:
       - name: Download APKs from the successful test run
         uses: actions/download-artifact@v4
         with:
-          name: personal-ai-android-debug-apks
+          name: nimble-android-debug-apks
           github-token: ${{ secrets.GITHUB_TOKEN }}
           repository: ${{ github.repository }}
           run-id: ${{ github.event.workflow_run.id }}
@@ -30,7 +30,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          mapfile -t apks < <(find release-assets -type f -name '*.apk')
+          mapfile -t apks < <(find release-assets -type f -name '*.apk' ! -name '*universal*')
           if [ "${#apks[@]}" -ne 2 ]; then
             echo "Expected exactly 2 APKs; found ${#apks[@]}"
             find release-assets -type f -maxdepth 4 -print
