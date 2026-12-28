@@ -545,9 +545,7 @@ public final class MainActivity extends Activity {
 
 
 
-    private void setIconButtonGraphic(Button button, String name, int color) {
-        AppButton.setIcon(button, name, color, this);
-    }
+
 
 
 
