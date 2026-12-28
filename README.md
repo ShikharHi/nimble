@@ -48,7 +48,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 ## Architecture
 
 - `MainActivity`: Android Activity/lifecycle and top-level navigation only; screen and business responsibilities are delegated to controllers.
-- `chat.ChatController`: request validation, context assembly, memory recall, OpenAI-compatible streaming, cancellation, and assistant-turn persistence.
+- `chat.ChatSessionController` / `chat.ChatController`: chat presentation and user actions are separated from request validation, context assembly, memory recall, OpenAI-compatible streaming, cancellation, and assistant-turn persistence.
 - `ui.chat.ChatScreen` / `MessageAdapter`: chat hierarchy, composer, message rendering, Markdown actions, empty state, and message-row lookup.
 - `data.preferences.AppPreferences`: compatibility wrapper around the existing `MainActivity` SharedPreferences file; existing keys are retained.
 - `data.repositories.ProviderRepository`: provider profiles, active selection, and Android Keystore-backed API tokens.
@@ -56,7 +56,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 - `ui.conversations.ConversationScreenController`: searchable/pinned/archived conversation list, action dialogs, global message search, and Markdown export.
 - `ui.settings.SettingsScreenController` / `core.PersonalizationBuilder`: settings persistence and effective assistant system prompt.
 - `ui.memory.MemoryScreenController` / `memory.MemoryManager`: memory screen, durable extraction work, optional on-device model download, semantic indexing, and keyword fallback.
-- `memory.MemoryBackupManager`: bounded versioned JSON import/export; embeddings are never exported.
+- `memory.MemoryBackupController` / `MemoryBackupManager`: asynchronous document-provider I/O and bounded versioned JSON import/export; embeddings are never exported.
 - `core.ThemeManager`: light/dark palettes and system-bar styling.
 - `AppDb`: SQLite schema and persistence for conversations, messages, memories, provider profiles, and semantic vectors. Database version remains 3.
 - `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and provider error parsing.
