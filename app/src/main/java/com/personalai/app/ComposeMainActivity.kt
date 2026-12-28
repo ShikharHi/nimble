@@ -242,7 +242,7 @@ class ComposeMainActivity : ComponentActivity() {
                         refreshProviderState()
                         toast("Using " + config.name)
                     },
-                    onTestProvider = { testProvider(it) },
+                    onTestProvider = { testProviderConfig(it) },
                     onDeleteProvider = { providerToDelete = it },
                     onAddMemory = { memoryToEdit = null; memoryEditorOpen = true },
                     onEditMemory = { memoryToEdit = it; memoryEditorOpen = true },
@@ -251,8 +251,8 @@ class ComposeMainActivity : ComponentActivity() {
                     onSaveMemory = { category, content, target ->
                         saveMemory(category, content, target)
                     },
-                    onMemoryRecallChange = { memoryManager.setRecallEnabled(it) },
-                    onAutomaticSaveChange = { memoryManager.setAutomaticSaveEnabled(it) },
+                    onMemoryRecallChange = { memoryManager.setRecallEnabled(it); refreshMemoryState() },
+                    onAutomaticSaveChange = { memoryManager.setAutomaticSaveEnabled(it); refreshMemoryState() },
                     onSemanticChange = { enabled -> setSemanticMemory(enabled) },
                     onInstallModel = { installEmbeddingModel() },
                     onRemoveModel = { memoryManager.removeModel(); refreshMemoryState(); toast("Local model removed. Keyword recall remains available.") },
@@ -444,6 +444,11 @@ class ComposeMainActivity : ComponentActivity() {
         }
     }
 
+    private fun testProviderConfig(config: ApiConfig) {
+        val token = try { providerRepository.readToken(config.id) } catch (_: Exception) { "" }
+        testProvider(ProviderDraft(config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
+    }
+
     private fun testProvider(draft: ProviderDraft) {
         if (draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
             toast("Enter the API URL, model ID, and token first.")
@@ -615,7 +620,10 @@ private fun PersonalAiComposeTheme(lightTheme: Boolean, content: @Composable () 
 @Composable
 private fun PersonalAiApp(
     page: AppPage, title: String, modelSummary: String,
-    chats: List<AppDb.Conversation>, conversationId: String, messages: List<UiMessage>,
+    chats: List<AppDb.Conversation>, providers: List<ApiConfig>, activeProviderId: String,
+    memoryItems: List<AppDb.Memory>, memoryRecallEnabled: Boolean, automaticMemoryEnabled: Boolean,
+    semanticMemoryEnabled: Boolean, embeddingModelInstalled: Boolean, memoryStatus: String,
+    modelDownloadProgress: Int, conversationId: String, messages: List<UiMessage>,
     isPreparing: Boolean, isGenerating: Boolean, isStreaming: Boolean, streamText: String,
     statusText: String, inlineError: String, drawerOpen: Boolean, lightTheme: Boolean,
     onDrawerChange: (Boolean) -> Unit, onPageChange: (AppPage) -> Unit,
@@ -632,7 +640,15 @@ private fun PersonalAiApp(
     onExportMemory: () -> Unit, onImportMemory: () -> Unit, onClearMemory: () -> Unit,
     onConversationAction: (String, AppDb.Conversation) -> Unit,
     onSearchResult: (AppDb.SearchResult) -> Unit, onRefreshMemoryStatus: () -> Unit,
-    providerRevision: Int, memoryRevision: Int
+    providerRevision: Int, memoryRevision: Int,
+    providerDraft: ProviderDraft?, onDismissProvider: () -> Unit, onSaveProvider: (ProviderDraft) -> Unit,
+    onTestProviderDraft: (ProviderDraft) -> Unit, providerToDelete: ApiConfig?,
+    onDismissDeleteProvider: () -> Unit, onConfirmDeleteProvider: () -> Unit,
+    memoryEditorOpen: Boolean, memoryToEdit: AppDb.Memory?, onDismissMemoryEditor: () -> Unit,
+    onSaveMemoryEditor: (String, String) -> Unit, clearMemoryConfirm: Boolean,
+    onDismissClearMemory: () -> Unit, onConfirmClearMemory: () -> Unit,
+    semanticSuggestionOpen: Boolean, semanticSuggestionMessage: String,
+    onDismissSemanticSuggestion: () -> Unit, onAcceptSemanticSuggestion: () -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
     val drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed)
@@ -713,10 +729,12 @@ private fun PersonalAiApp(
                 )
                 AppPage.Conversations -> ConversationsPage(
                     chats, conversationId, onOpenConversation, onConversationAction,
-                    onSearchResult, modifier = Modifier.padding(padding)
+                    onSearchResult, onSearchQuery = { query -> chatsSearch(query, chats) }, modifier = Modifier.padding(padding)
                 )
                 AppPage.Memory -> MemoryPage(
-                    revision = memoryRevision, statusText = "", onAdd = onAddMemory,
+                    memories = memoryItems, recall = memoryRecallEnabled, automatic = automaticMemoryEnabled,
+                    semantic = semanticMemoryEnabled, modelInstalled = embeddingModelInstalled,
+                    statusText = memoryStatus, downloadProgress = modelDownloadProgress, onAdd = onAddMemory,
                     onEdit = onEditMemory, onPin = onPinMemory, onDelete = onDeleteMemory,
                     onRecall = onMemoryRecallChange, onAutoSave = onAutomaticSaveChange,
                     onSemantic = onSemanticChange, onInstall = onInstallModel,
@@ -725,9 +743,9 @@ private fun PersonalAiApp(
                     modifier = Modifier.padding(padding)
                 )
                 AppPage.Providers -> ProvidersPage(
-                    revision = providerRevision, onAdd = { onEditProvider(null) },
+                    providers = providers, activeId = activeProviderId, onAdd = { onEditProvider(null) },
                     onEdit = onEditProvider, onActivate = onActivateProvider,
-                    onTest = onTestProvider, onDelete = onDeleteProvider,
+                    onTest = onTestProviderConfig, onDelete = onDeleteProvider,
                     modifier = Modifier.padding(padding)
                 )
                 AppPage.Settings -> SettingsPage(
@@ -737,6 +755,29 @@ private fun PersonalAiApp(
                 )
             }
         }
+        if (providerDraft != null) ProviderEditorDialog(providerDraft, onDismissProvider, onSaveProvider, onTestProviderDraft)
+        if (providerToDelete != null) AlertDialog(
+            onDismissRequest = onDismissDeleteProvider,
+            title = { Text("Delete provider?") },
+            text = { Text("Remove " + (providerToDelete.name ?: "this provider") + " and its saved API token from this device?") },
+            confirmButton = { TextButton(onClick = onConfirmDeleteProvider) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = onDismissDeleteProvider) { Text("Cancel") } }
+        )
+        if (memoryEditorOpen) MemoryEditorDialog(memoryToEdit, onDismissMemoryEditor, onSaveMemoryEditor)
+        if (clearMemoryConfirm) AlertDialog(
+            onDismissRequest = onDismissClearMemory,
+            title = { Text("Clear all personal memory?") },
+            text = { Text("This removes saved facts and conversation summaries. Your chat messages remain intact.") },
+            confirmButton = { TextButton(onClick = onConfirmClearMemory) { Text("Clear", color = MaterialTheme.colorScheme.error) } },
+            dismissButton = { TextButton(onClick = onDismissClearMemory) { Text("Cancel") } }
+        )
+        if (semanticSuggestionOpen) AlertDialog(
+            onDismissRequest = onDismissSemanticSuggestion,
+            title = { Text("Enable semantic memory?") },
+            text = { Text("This question may benefit from finding related past details. Download a small embedding model (about 23 MB) that runs locally on this phone?\n\n" + semanticSuggestionMessage.take(180)) },
+            confirmButton = { TextButton(onClick = onAcceptSemanticSuggestion) { Text("Download model") } },
+            dismissButton = { TextButton(onClick = onDismissSemanticSuggestion) { Text("Not now") } }
+        )
     }
 }
 
