@@ -9,7 +9,7 @@ import android.database.sqlite.SQLiteOpenHelper
 class AgentStore(context: Context) : SQLiteOpenHelper(context, "nimble_agent.db", null, 1) {
     override fun onConfigure(db: SQLiteDatabase) { db.setForeignKeyConstraintsEnabled(true) }
     override fun onCreate(db: SQLiteDatabase) {
-        db.execSQL("CREATE TABLE agent_tasks (id TEXT PRIMARY KEY, conversation_id TEXT NOT NULL, user_message TEXT NOT NULL, status TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
+        db.execSQL("CREATE TABLE agent_tasks (id TEXT PRIMARY KEY, agent_id TEXT NOT NULL DEFAULT 'default', conversation_id TEXT NOT NULL, user_message TEXT NOT NULL, status TEXT NOT NULL, answer TEXT NOT NULL DEFAULT '', created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX agent_tasks_conversation_idx ON agent_tasks(conversation_id, created_at)")
         db.execSQL("CREATE TABLE agent_events (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE, kind TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX agent_events_task_idx ON agent_events(task_id, id)")
@@ -17,9 +17,9 @@ class AgentStore(context: Context) : SQLiteOpenHelper(context, "nimble_agent.db"
         db.execSQL("CREATE INDEX agent_memories_category_idx ON agent_memories(category)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { /* additive migrations */ }
-    fun createTask(id: String, conversationId: String, prompt: String, now: Long = System.currentTimeMillis()) {
+    fun createTask(id: String, agentId: String, conversationId: String, prompt: String, now: Long = System.currentTimeMillis()) {
         writableDatabase.insertOrThrow("agent_tasks", null, ContentValues().apply {
-            put("id", id); put("conversation_id", conversationId); put("user_message", prompt)
+            put("id", id); put("agent_id", agentId); put("conversation_id", conversationId); put("user_message", prompt)
             put("status", "running"); put("created_at", now); put("updated_at", now)
         })
     }

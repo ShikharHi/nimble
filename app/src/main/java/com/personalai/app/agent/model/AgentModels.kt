@@ -18,8 +18,13 @@ data class AgentProvider(
     val chatCompletionsUrl: String
         get() = baseUrl.trimEnd('/').let { if (it.endsWith("/chat/completions")) it else "$it/chat/completions" }
 }
-data class AgentTask(val id: String = UUID.randomUUID().toString(), val conversationId: String,
-                     val userMessage: String, val createdAt: Long = System.currentTimeMillis())
+data class AgentTask(
+    val id: String = UUID.randomUUID().toString(),
+    val agentId: String = "default",
+    val conversationId: String,
+    val userMessage: String,
+    val createdAt: Long = System.currentTimeMillis()
+)
 data class AgentToolCall(val id: String, val name: String, val arguments: JSONObject) {
     fun toJson() = JSONObject().put("id", id).put("type", "function")
         .put("function", JSONObject().put("name", name).put("arguments", arguments.toString()))

@@ -18,11 +18,11 @@ class AgentRuntime(
     private val approval: ToolApproval, private val maxSteps: Int = 8
 ) {
     suspend fun run(provider: AgentProvider, conversationId: String, userMessage: String,
-                    onEvent: suspend (AgentEvent) -> Unit = {}): AgentRunResult {
+                    agentId: String = "default", onEvent: suspend (AgentEvent) -> Unit = {}): AgentRunResult {
         require(userMessage.isNotBlank()) { "Message cannot be empty." }
         require(maxSteps in 1..20)
-        val task = AgentTask(conversationId = conversationId, userMessage = userMessage)
-        store.createTask(task.id, conversationId, userMessage)
+        val task = AgentTask(agentId = agentId, conversationId = conversationId, userMessage = userMessage)
+        store.createTask(task.id, task.agentId, conversationId, userMessage)
         val messages = mutableListOf(AgentMessage("system", systemPrompt()))
         store.recentMessages(conversationId).forEach { (role, content) -> messages += AgentMessage(role, content) }
         val memories = store.searchMemories(userMessage).joinToString("\n")
@@ -62,7 +62,7 @@ class AgentRuntime(
                     }
                     onEvent(AgentEvent.ToolStarted(call))
                     try {
-                        val output = tool.execute(call.arguments, ToolContext(task, workspace.workspaceFor(conversationId))).take(32_000)
+                        val output = tool.execute(call.arguments, ToolContext(task, workspace.workspaceFor(task.agentId))).take(32_000)
                         messages += AgentMessage("tool", output, call.id, call.name)
                         store.appendEvent(task.id, "tool_completed", JSONObject().put("name", call.name).put("output", output).toString())
                         onEvent(AgentEvent.ToolCompleted(call, output))
