@@ -542,8 +542,8 @@ public final class MainActivity extends Activity {
     private View suggestionCard(String title, String description) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(13), dp(14), dp(13), dp(14));
-        card.setBackground(rippleBackground(SURFACE, 16, BORDER));
+        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setBackground(rippleBackground(SURFACE, 18, BORDER));
         card.addView(text(title, 14, TEXT, true));
         TextView detail = text(description, 12, MUTED, false);
         detail.setLineSpacing(dp(2), 1f);
@@ -743,7 +743,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = topButton("‹", v -> {
+        Button back = iconButton("‹", v -> {
             conversationScreenVisible = false;
             buildChat();
             refreshMessages();
@@ -1501,7 +1501,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = topButton("‹", v -> closeProviderScreen());
+        Button back = iconButton("‹", v -> closeProviderScreen());
         back.setTextSize(24);
         header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         header.addView(text("Model providers", 21, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
@@ -1800,7 +1800,7 @@ public final class MainActivity extends Activity {
     private LinearLayout sectionCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(15), dp(14), dp(15), dp(14));
+        card.setPadding(dp(17), dp(16), dp(17), dp(16));
         card.setBackground(roundStroke(SURFACE, 18, BORDER));
         return card;
     }
@@ -1871,6 +1871,8 @@ public final class MainActivity extends Activity {
         button.setMinimumWidth(0);
         button.setMinHeight(dp(40));
         button.setPadding(0, 0, 0, dp(1));
+        button.setGravity(Gravity.CENTER);
+        button.setIncludeFontPadding(false);
         button.setBackground(rippleBackground(Color.TRANSPARENT, 22, Color.TRANSPARENT));
         button.setStateListAnimator(null);
         button.setFocusable(true);
@@ -1888,6 +1890,8 @@ public final class MainActivity extends Activity {
         button.setMinimumWidth(0);
         button.setMinHeight(dp(40));
         button.setPadding(dp(12), 0, dp(12), 0);
+        button.setGravity(Gravity.CENTER);
+        button.setIncludeFontPadding(false);
         button.setBackground(rippleBackground(SURFACE, 14, BORDER));
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setStateListAnimator(null);
