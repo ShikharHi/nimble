@@ -9,8 +9,8 @@ import java.util.Locale;
  * Hostnames are not DNS-resolved: only explicit local names and literal private IPs
  * are accepted, avoiding accidental credential disclosure through public DNS.
  */
-final class ProviderUrlPolicy {
-    static void validate(String baseUrl) {
+public final class ProviderUrlPolicy {
+    public static void validate(String baseUrl) {
         if (baseUrl == null || baseUrl.trim().isEmpty()) {
             throw new IllegalArgumentException("Enter an API base URL.");
         }
@@ -34,7 +34,7 @@ final class ProviderUrlPolicy {
         }
     }
 
-    static boolean isLocalHost(String rawHost) {
+    public static boolean isLocalHost(String rawHost) {
         if (rawHost == null || rawHost.isEmpty()) return false;
         String host = rawHost.toLowerCase(Locale.ROOT);
         if (host.startsWith("[") && host.endsWith("]")) host = host.substring(1, host.length() - 1);
