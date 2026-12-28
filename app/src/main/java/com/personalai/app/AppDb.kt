@@ -413,7 +413,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         }.sortedByDescending { it.second }
         val output = StringBuilder()
         for ((memory, _) in ranked) {
-            if (output.isEmpty() && output.length > 2500) break
+            if (output.length >= 2500) break
             val line = "- [${memory.category}] ${memory.content}"
             if (output.length + line.length + 1 > 2500) continue
             if (output.isNotEmpty()) output.append('\n')
@@ -459,7 +459,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
 
     private fun vectorBytes(vector: FloatArray): ByteArray {
         val bytes = ByteBuffer.allocate(vector.size * 4).order(ByteOrder.LITTLE_ENDIAN)
-        vector.forEach(bytes::putFloat)
+        vector.forEach { bytes.putFloat(it) }
         return bytes.array()
     }
 
