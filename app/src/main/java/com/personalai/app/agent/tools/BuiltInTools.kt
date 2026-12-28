@@ -39,12 +39,20 @@ class SearchMemoryTool(private val memories: AgentMemoryRepository) : AgentTool 
     override suspend fun execute(arguments: JSONObject, context: ToolContext) =
         memories.searchAgentMemories(arguments.getString("query"), context.task.agentId).joinToString("\n").ifBlank { "No matching saved memories." }
 }
-class SaveMemoryTool(private val memories: AgentMemoryRepository) : AgentTool {
+class SaveMemoryTool(
+    private val memories: AgentMemoryRepository,
+    private val embedMemory: (String) -> FloatArray? = { null }
+) : AgentTool {
     override val definition = ToolDefinition("memory_save", "Save a durable user fact or preference to local memory. Only save information the user explicitly asks to remember or clearly wants retained.",
         listOf(ToolParameter("category", description = "Short memory category.", required = false),
             ToolParameter("content", description = "One concise factual memory.")), requiresApproval = true)
-    override suspend fun execute(arguments: JSONObject, context: ToolContext) =
-        "Saved local memory #${memories.saveAgentMemory(context.task.agentId, arguments.optString("category", "General"), arguments.getString("content"))}."
+    override suspend fun execute(arguments: JSONObject, context: ToolContext): String {
+        val content = arguments.getString("content").trim()
+        val id = memories.saveAgentMemory(context.task.agentId, arguments.optString("category", "General"), content)
+        val vector = try { embedMemory(content) } catch (_: Exception) { null }
+        if (vector != null) memories.setAgentMemoryEmbedding(context.task.agentId, id, content, vector)
+        return "Saved local memory #$id."
+    }
 }
 class CurrentTimeTool : AgentTool {
     override val definition = ToolDefinition("device_time", "Get the current date, time, and time zone on this device.")
