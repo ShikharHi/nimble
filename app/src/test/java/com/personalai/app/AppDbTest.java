@@ -315,4 +315,34 @@ public final class AppDbTest {
         assertEquals("Existing saved fact", db.memories(null).get(0).content);
     }
 
+
+    @Test public void agentRuntimeCanReadExistingConversationHistory() {
+        String conversationId = db.createConversation();
+        db.addMessage(conversationId, "user", "First turn");
+        db.addMessage(conversationId, "assistant", "First answer");
+
+        List<String> rolesAndMessages = new java.util.ArrayList<>();
+        for (java.util.Map.Entry<String, String> message : db.recentConversationMessages(conversationId, 24)) {
+            rolesAndMessages.add(message.getKey() + ":" + message.getValue());
+        }
+
+        assertEquals(2, rolesAndMessages.size());
+        assertEquals("user:First turn", rolesAndMessages.get(0));
+        assertEquals("assistant:First answer", rolesAndMessages.get(1));
+    }
+
+    @Test public void agentContextUsesItsScopedFactsAndPastConversationSummaries() {
+        String past = db.createConversation();
+        db.setSummary(past, "The user is building Nimble, a Kotlin-native Android AI agent.");
+        db.saveAgentMemory("researcher", "Projects", "Nimble is the user's Android agent project.");
+
+        String context = db.buildAgentContext("Tell me about the Nimble Android agent", "researcher",
+                db.createConversation(), null);
+
+        assertTrue(context.contains("Nimble is the user's Android agent project"));
+        assertTrue(context.contains("Kotlin-native Android AI agent"));
+        assertFalse(db.buildAgentContext("Tell me about Nimble", "coder", db.createConversation(), null)
+                .contains("user's Android agent project"));
+    }
+
 }
