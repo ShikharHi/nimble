@@ -400,7 +400,7 @@ public final class AppDb extends SQLiteOpenHelper {
             db.endTransaction();
         }
     }
-    void updateMemory(long id, String category, String content) {
+    public void updateMemory(long id, String category, String content) {
         ContentValues v = new ContentValues(); v.put("category", category); v.put("content", content);
         v.putNull("embedding");
         v.put("updated_at", System.currentTimeMillis());
