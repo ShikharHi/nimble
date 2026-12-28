@@ -239,7 +239,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
     }
 
     fun setConversationEmbeddingForSummary(conversationId: String, expectedSummary: String, vector: FloatArray?): Boolean {
-        if (vector.isNullOrEmpty()) return false
+        if (vector == null || vector.isEmpty()) return false
         return writableDatabase.update("conversations", ContentValues().apply { put("embedding", vectorBytes(vector)) },
             "id=? AND summary=?", arrayOf(conversationId, expectedSummary)) > 0
     }
@@ -422,12 +422,12 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         writableDatabase.update("conversations", ContentValues().apply { putNull("embedding") }, null, null)
     }
     fun setMemoryEmbeddingForContent(memoryId: Long, expectedContent: String, vector: FloatArray?): Boolean {
-        if (vector.isNullOrEmpty()) return false
+        if (vector == null || vector.isEmpty()) return false
         return writableDatabase.update("memories", ContentValues().apply { put("embedding", vectorBytes(vector)) },
             "id=? AND content=?", arrayOf(memoryId.toString(), expectedContent)) > 0
     }
     fun setMemoryEmbedding(memoryId: Long, vector: FloatArray?) {
-        if (vector.isNullOrEmpty()) return
+        if (vector == null || vector.isEmpty()) return
         writableDatabase.update("memories", ContentValues().apply { put("embedding", vectorBytes(vector)) },
             "id=?", arrayOf(memoryId.toString()))
     }
