@@ -121,7 +121,7 @@ public final class MemoryListView {
         TextView view = text(label, 12, color, true);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(9), 0, dp(9), 0);
-        view.setMinHeight(dp(40));
+        view.setMinHeight(dp(44));
         int ripple = Color.argb(40, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor));
         view.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(ripple), round(Color.TRANSPARENT, 8), null));
