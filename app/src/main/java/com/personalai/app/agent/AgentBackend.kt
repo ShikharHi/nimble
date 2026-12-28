@@ -1,6 +1,7 @@
 package com.personalai.app.agent
 
 import android.content.Context
+import com.personalai.app.agent.device.*
 import com.personalai.app.agent.model.AgentProvider
 import com.personalai.app.agent.runtime.AgentRuntime
 import com.personalai.app.agent.runtime.OpenAiCompatibleAgentModel
@@ -10,10 +11,7 @@ import com.personalai.app.agent.tools.*
 import com.personalai.app.agent.workspace.WorkspaceManager
 
 /** Composition root for the Kotlin-native Nimble agent backend. */
-class AgentBackend(
-    context: Context,
-    approval: ToolApproval
-) : AutoCloseable {
+class AgentBackend(context: Context, approval: ToolApproval) : AutoCloseable {
     val store = AgentStore(context.applicationContext)
     val workspace = WorkspaceManager(context.applicationContext)
     val tools = ToolRegistry().apply {
@@ -25,6 +23,12 @@ class AgentBackend(
         register(SaveMemoryTool(store))
         register(CurrentTimeTool())
         register(CalculatorTool())
+        // These tools are available only after the user enables Nimble's Accessibility service.
+        register(ScreenSnapshotTool())
+        register(TapScreenElementTool())
+        register(TypeScreenTextTool())
+        register(ScrollScreenTool())
+        register(LaunchAndroidAppTool())
     }
     val runtime = AgentRuntime(OpenAiCompatibleAgentModel(), store, workspace, tools, approval)
 

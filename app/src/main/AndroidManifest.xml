@@ -1,16 +1,22 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android" package="com.personalai.app">
     <uses-permission android:name="android.permission.INTERNET" />
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.MAIN" />
+            <category android:name="android.intent.category.LAUNCHER" />
+        </intent>
+    </queries>
     <application
         android:allowBackup="false"
         android:icon="@drawable/ic_personal_ai"
         android:roundIcon="@drawable/ic_personal_ai"
-        android:label="Personal AI"
+        android:label="@string/app_name"
         android:theme="@style/AppTheme"
         android:usesCleartextTraffic="true">
         <activity
             android:name=".ComposeMainActivity"
             android:configChanges="keyboardHidden|orientation|screenSize"
-            android:label="Personal AI"
+            android:label="@string/app_name"
             android:windowSoftInputMode="adjustResize"
             android:exported="true">
             <intent-filter>
@@ -18,5 +24,17 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+        <service
+            android:name=".agent.device.NimbleAccessibilityService"
+            android:label="Nimble device actions"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/nimble_accessibility_service" />
+        </service>
     </application>
 </manifest>
