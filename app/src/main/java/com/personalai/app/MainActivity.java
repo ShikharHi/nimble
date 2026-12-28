@@ -29,17 +29,14 @@ import com.personalai.app.data.preferences.AppPreferences;
 import com.personalai.app.data.repositories.ProviderRepository;
 import com.personalai.app.memory.MemoryManager;
 import com.personalai.app.memory.MemoryBackupController;
-import com.personalai.app.chat.ChatController;
+import com.personalai.app.chat.ChatSessionController;
 import com.personalai.app.ui.providers.ProviderScreenController;
 import com.personalai.app.core.ThemeManager;
-import com.personalai.app.core.PersonalizationBuilder;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationScreenController;
 import com.personalai.app.ui.settings.SettingsScreenController;
 import com.personalai.app.ui.memory.MemoryScreen;
 import com.personalai.app.ui.memory.MemoryScreenController;
-import com.personalai.app.ui.chat.ChatScreen;
-import com.personalai.app.ui.chat.MessageAdapter;
 import com.personalai.app.ui.components.AppButton;
 import com.personalai.app.ui.components.AppTextField;
 
@@ -67,22 +64,14 @@ public final class MainActivity extends Activity {
     private AppPreferences preferences;
     private AppDb db;
     private ProviderRepository providerRepository;
-    private OpenAiClient api;
     private LocalEmbeddingEngine embeddingEngine;
     private MemoryManager memoryManager;
     private MemoryBackupController memoryBackupController;
-    private ChatController chatController;
-    private TextView streamingAssistantView;
     private Markwon markdown;
     private final ExecutorService background = Executors.newFixedThreadPool(2);
-    private LinearLayout root, messageColumn;
-    private ChatScreen chatScreen;
-    private MessageAdapter messageAdapter;
+    private LinearLayout root;
+    private ChatSessionController chatSessionController;
     private NavigationDrawer navigationDrawer;
-    private ScrollView messageScroll;
-    private EditText composer;
-    private Button sendButton;
-    private TextView titleView, subtitleView, statusView;
     private String conversationId;
     private String activeProviderId;
     private volatile boolean destroyed;
@@ -106,7 +95,6 @@ public final class MainActivity extends Activity {
         applyWindowTheme();
         db = new AppDb(this);
         providerRepository = new ProviderRepository(db, new SecretStore(this), preferences);
-        api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
         memoryManager = new MemoryManager(this, db, embeddingEngine);
         memoryBackupController = new MemoryBackupController(this, db, memoryManager, background,
@@ -116,7 +104,21 @@ public final class MainActivity extends Activity {
                         if (memoryScreenVisible) renderMemoryList();
                     }
                 });
-        createChatController();
+        chatSessionController = new ChatSessionController(this, db, providerRepository,
+                new OpenAiClient(), embeddingEngine, preferences, background,
+                BG, SURFACE_HIGH, BORDER, USER_BUBBLE, TEXT, MUTED, ACCENT, markdown,
+                new ChatSessionController.Listener() {
+                    @Override public String activeConversationId() { return conversationId; }
+                    @Override public void onOpenNavigation() { showNavigationDrawer(); }
+                    @Override public void onOpenProviders() { showProviders(); }
+                    @Override public void onToast(String message) { toast(message); }
+                    @Override public void onSemanticMemorySuggestion(String message) {
+                        showSemanticMemorySuggestion(message);
+                    }
+                    @Override public void onQueueMemoryExtraction(ApiConfig config, String target) {
+                        queueMemoryExtraction(config, target);
+                    }
+                });
         // Markdown renderer is configured by loadTheme().
         activeProviderId = providerRepository.activeId();
         List<AppDb.Conversation> chats = db.conversations(false);
@@ -125,59 +127,7 @@ public final class MainActivity extends Activity {
         refreshMessages();
     }
 
-    private void createChatController() {
-        chatController = new ChatController(db, api, embeddingEngine, preferences,
-                background, command -> runOnUiThread(command), new ChatController.Listener() {
-            @Override public boolean isConversationVisible(String id) {
-                return !destroyed && id != null && id.equals(conversationId);
-            }
-            @Override public void onStateChanged(boolean preparing, boolean generating) {
-                updateSendButton();
-            }
-            @Override public void onStatus(String message) {
-                if (statusView != null) statusView.setText(message == null ? "" : message);
-            }
-            @Override public void onToast(String message) { toast(message); }
-            @Override public void onSemanticMemorySuggestion(String message) {
-                showSemanticMemorySuggestion(message);
-            }
-            @Override public void onAssistantStarted() {
-                streamingAssistantView = addMessageBubble("assistant", "", System.currentTimeMillis(), false);
-            }
-            @Override public void onAssistantText(String content) {
-                if (streamingAssistantView != null) {
-                    streamingAssistantView.setText(content);
-                    scrollToBottom();
-                }
-            }
-            @Override public void onAssistantCompleted(String content, long messageId) {
-                if (streamingAssistantView != null) {
-                    if (markdown != null) markdown.setMarkdown(streamingAssistantView, content);
-                    attachMessageActions(streamingAssistantView, "assistant", content, messageId);
-                }
-                streamingAssistantView = null;
-            }
-            @Override public void onAssistantEmpty() {
-                if (streamingAssistantView != null) {
-                    streamingAssistantView.setText("The provider returned an empty response.");
-                }
-                streamingAssistantView = null;
-            }
-            @Override public void onAssistantFailed(String partial, long messageId, String error) {
-                if (streamingAssistantView != null) {
-                    if (!partial.isEmpty() && markdown != null) markdown.setMarkdown(streamingAssistantView, partial);
-                    else streamingAssistantView.setText((partial.isEmpty() ? "" : partial + "\n\n") + "Request failed: " + error);
-                    attachMessageActions(streamingAssistantView, "assistant", partial, messageId);
-                }
-                streamingAssistantView = null;
-            }
-            @Override public void onScrollToBottom() { scrollToBottom(); }
-            @Override public void onQueueMemoryExtraction(ApiConfig config, String target) {
-                queueMemoryExtraction(config, target);
-            }
-            @Override public void onTitleRefresh() { refreshTitle(); }
-        });
-    }
+
 
     private void loadTheme() {
         boolean light = preferences.shared().getBoolean("light_theme", false);
@@ -220,65 +170,12 @@ public final class MainActivity extends Activity {
     }
 
     private void buildChat() {
-        streamingAssistantView = null;
-        chatScreen = new ChatScreen(this, BG, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
-                new ChatScreen.Listener() {
-                    @Override public void onOpenNavigation() { showNavigationDrawer(); }
-                    @Override public void onSendOrStop() {
-                        if (chatController != null && chatController.isGenerating()) stopGeneration();
-                        else sendMessage();
-                    }
-                });
-        root = (LinearLayout) chatScreen.view();
-        messageColumn = chatScreen.messageContainer();
-        messageScroll = chatScreen.messageScroll();
-        composer = chatScreen.composer();
-        sendButton = chatScreen.sendButton();
-        titleView = chatScreen.titleView();
-        subtitleView = chatScreen.subtitleView();
-        statusView = chatScreen.statusView();
-        messageAdapter = new MessageAdapter(this, messageColumn, composer, markdown, BG,
-                SURFACE_HIGH, USER_BUBBLE, TEXT, MUTED, ACCENT, new MessageAdapter.Listener() {
-                    @Override public void onCopy(String content) {
-                        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
-                        toast("Copied to clipboard");
-                    }
-                    @Override public void onRegenerate(long messageId) { regenerate(messageId); }
-                    @Override public void onEditUserMessage(String content, long messageId) {
-                        editUserMessage(content, messageId);
-                    }
-                });
+        root = (LinearLayout) chatSessionController.build(conversationId);
         setContentView(root);
         applyRootInsets(root);
-        refreshTitle();
     }
 
-    private void sendMessage() {
-        if (chatController != null && (chatController.isGenerating() || chatController.isPreparing())) {
-            toast("Wait for the current response to finish.");
-            return;
-        }
-        String text = composer.getText().toString().trim();
-        if (text.isEmpty()) return;
-        ApiConfig config = activeConfig();
-        if (config == null || config.baseUrl.trim().isEmpty() || config.model.trim().isEmpty()) {
-            toast("Add an API provider in Settings first.");
-            showProviders();
-            return;
-        }
-        if (config.token == null || config.token.trim().isEmpty()) {
-            toast("Add an API token in provider settings before sending.");
-            showProviders();
-            return;
-        }
-        if (conversationId == null) conversationId = db.createConversation();
-        db.addMessage(conversationId, "user", text);
-        composer.setText("");
-        hideKeyboard();
-        refreshMessages();
-        requestAssistant(config);
-    }
+
 
 
 
@@ -286,54 +183,29 @@ public final class MainActivity extends Activity {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Find past details by meaning?")
                 .setMessage("This question may benefit from semantic memory. You can download a small quantized embedding model (about 23 MB) that runs locally on this phone. This reply will still use keyword recall.")
-                .setNegativeButton("Not now", (d, which) -> chatController.dismissSemanticMemorySuggestion())
+                .setNegativeButton("Not now", (d, which) -> chatSessionController.dismissSemanticMemorySuggestion())
                 .setPositiveButton("Download model", (d, which) -> installEmbeddingModel())
                 .create();
         dialog.setOnCancelListener(d -> chatController.dismissSemanticMemorySuggestion());
         dialog.show();
     }
 
-    private void requestAssistant(ApiConfig config) {
-        if (chatController == null || config == null) return;
-        PersonalizationBuilder.apply(config, preferences);
-        chatController.generate(config, conversationId);
-    }
+
 
 
 
     private void stopGeneration() {
-        if (chatController != null) chatController.stop();
-        streamingAssistantView = null;
+        if (chatSessionController != null) chatSessionController.stop();
     }
 
     private void cancelGenerationForConversation(String targetConversation) {
-        if (chatController != null) chatController.cancelForConversation(targetConversation);
-        streamingAssistantView = null;
+        if (chatSessionController != null) chatSessionController.cancelForConversation(targetConversation);
     }
 
     private void refreshMessages() {
-        if (messageColumn == null || conversationId == null || messageAdapter == null) return;
-        long searchTargetId = pendingSearchMessageId;
-        List<ChatMessage> visibleMessages = searchTargetId > 0
-                ? db.messagesAroundMessage(conversationId, searchTargetId, 80, 80)
-                : db.messages(conversationId, 160);
+        if (chatSessionController == null || conversationId == null) return;
+        chatSessionController.refreshMessages(conversationId, pendingSearchMessageId);
         pendingSearchMessageId = -1L;
-        messageAdapter.render(visibleMessages);
-        if (chatController != null && chatController.isGeneratingForConversation(conversationId)) {
-            streamingAssistantView = addMessageBubble("assistant", chatController.currentDraftText(),
-                    System.currentTimeMillis(), false);
-        }
-        refreshTitle();
-        if (searchTargetId > 0) {
-            View targetRow = messageAdapter.rowForMessage(searchTargetId);
-            if (targetRow != null) {
-                messageScroll.post(() -> messageScroll.smoothScrollTo(0, Math.max(0, targetRow.getTop() - dp(20))));
-            } else {
-                scrollToBottom();
-            }
-        } else {
-            scrollToBottom();
-        }
     }
 
 
@@ -342,55 +214,13 @@ public final class MainActivity extends Activity {
 
 
 
-    private TextView addMessageBubble(String role, String content, long timestamp, boolean ignored) {
-        return messageAdapter.addMessageBubble(role, content, timestamp, ignored);
-    }
 
-    private void attachMessageActions(TextView anchor, String role, String content, long messageId) {
-        messageAdapter.attachMessageActions(anchor, role, content, messageId);
-    }
 
-    private void regenerate(long assistantMessageId) {
-        if (chatController != null && chatController.isGenerating()) {
-            toast("Stop the current response first.");
-            return;
-        }
-        if (assistantMessageId <= 0
-                || !db.removeAssistantMessageAndFollowing(conversationId, assistantMessageId)) {
-            toast("That response is no longer available to regenerate.");
-            return;
-        }
-        List<ChatMessage> remaining = db.messages(conversationId, 1);
-        if (remaining.isEmpty() || !"user".equals(remaining.get(0).role)) {
-            toast("There is no user message before that response.");
-            refreshMessages();
-            return;
-        }
-        refreshMessages();
-        ApiConfig config = activeConfig();
-        if (config != null) requestAssistant(config);
-    }
 
-    private void editUserMessage(String current, long messageId) {
-        if (chatController != null && chatController.isGeneratingForOtherConversation(conversationId)) {
-            toast("Wait for the other conversation's response to finish first.");
-            return;
-        }
-        EditText input = editField(current, true);
-        new AlertDialog.Builder(this).setTitle("Edit message").setView(input)
-                .setNegativeButton("Cancel", null).setPositiveButton("Resend", (d, w) -> {
-                    String updated = input.getText().toString().trim();
-                    if (updated.isEmpty()) { toast("Message cannot be empty."); return; }
-                    cancelGenerationForConversation(conversationId);
-                    if (!db.editUserMessageAndDeleteFollowing(conversationId, messageId, updated)) {
-                        toast("That message is no longer available to edit.");
-                        return;
-                    }
-                    refreshMessages();
-                    ApiConfig config = activeConfig();
-                    if (config != null) requestAssistant(config);
-                }).show();
-    }
+
+
+
+
 
     private String activeProviderSummary() {
         if (db == null || activeProviderId == null || activeProviderId.isEmpty()) return "No model connected · Open settings";
@@ -400,19 +230,7 @@ public final class MainActivity extends Activity {
         return "No model connected · Open settings";
     }
 
-    private void refreshTitle() {
-        if (titleView == null) return;
-        boolean found = false;
-        for (AppDb.Conversation c : db.conversations(true)) {
-            if (c.id.equals(conversationId)) {
-                titleView.setText(c.title);
-                found = true;
-                break;
-            }
-        }
-        if (!found) titleView.setText("New chat");
-        if (subtitleView != null) subtitleView.setText(activeProviderSummary());
-    }
+
 
     private void showNavigationDrawer() {
         if (navigationDrawer != null || root == null) return;
@@ -420,7 +238,7 @@ public final class MainActivity extends Activity {
                 TEXT, MUTED, ACCENT, db.conversations(false), conversationId,
                 new NavigationDrawer.Listener() {
                     @Override public void onNewChat() {
-                        if (chatController != null && (chatController.isGenerating() || chatController.isPreparing())) {
+                        if (chatSessionController != null && (chatSessionController.isGenerating() || chatSessionController.isPreparing())) {
                             toast("Finish the current response before starting a new chat.");
                             return;
                         }
@@ -472,8 +290,8 @@ public final class MainActivity extends Activity {
                         refreshMessages();
                     }
                     @Override public void onNewChat() {
-                        if (chatController != null
-                                && (chatController.isGenerating() || chatController.isPreparing())) {
+                        if (chatSessionController != null
+                                && (chatSessionController.isGenerating() || chatSessionController.isPreparing())) {
                             toast("Finish the current response before starting a new chat.");
                             return;
                         }
@@ -716,44 +534,22 @@ public final class MainActivity extends Activity {
 
 
 
-    private ApiConfig activeConfig() {
-        try {
-            return providerRepository.activeConfig();
-        } catch (Exception error) {
-            toast("Could not read the provider token.");
-            return null;
-        }
-    }
+
 
     private void queueMemoryExtraction(ApiConfig config, String targetConversation) {
         if (destroyed || config == null || targetConversation == null) return;
         memoryManager.scheduleExtraction(config, targetConversation);
         if (memoryManager.isAutomaticSaveEnabled()) {
-            if (targetConversation.equals(conversationId) && statusView != null) {
-                statusView.setText("Memory update queued");
+            if (targetConversation.equals(conversationId) && chatSessionController != null) {
+                chatSessionController.setStatus("Memory update queued");
             }
             if (memoryScreenVisible) refreshMemoryWorkStatus();
         }
     }
 
-    private void updateSendButton() {
-        if (sendButton == null) return;
-        boolean generating = chatController != null && chatController.isGenerating();
-        boolean preparing = chatController != null && chatController.isPreparing();
-        setIconButtonGraphic(sendButton, generating ? "stop" : (preparing ? "pending" : "send"), BG);
-        sendButton.setContentDescription(generating ? "Stop response" : "Send message");
-        sendButton.setEnabled(!preparing);
-        sendButton.setTextSize(21);
-        sendButton.setTextColor(BG);
-        sendButton.setBackground(round(generating ? Color.rgb(220, 120, 120) : ACCENT, 22));
-    }
-    private void scrollToBottom() {
-        if (messageScroll != null) messageScroll.post(() -> messageScroll.fullScroll(View.FOCUS_DOWN));
-    }
-    private void hideKeyboard() {
-        try { ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).hideSoftInputFromWindow(composer.getWindowToken(), 0); }
-        catch (Exception ignored) {}
-    }
+
+
+
     private void toast(String message) { if (!destroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
     private GradientDrawable roundStroke(int color, int radius, int strokeColor) {
         GradientDrawable drawable = new GradientDrawable();
@@ -852,7 +648,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
-        if (chatController != null) chatController.close();
+        if (chatSessionController != null) chatSessionController.close();
         if (background != null) background.shutdownNow();
         if (embeddingEngine != null) embeddingEngine.close();
         if (db != null) db.close();
