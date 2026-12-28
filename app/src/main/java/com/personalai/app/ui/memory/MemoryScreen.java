@@ -43,6 +43,7 @@ public final class MemoryScreen {
     private final Switch semanticSwitch;
     private final MemoryListView memoryList;
     private String categoryFilter = "All";
+    private boolean suppressSemanticCallback;
 
     public MemoryScreen(Activity activity, int background, int surface, int surfaceHigh,
                         int border, int textColor, int mutedColor, int accentColor, int dangerColor,
@@ -133,7 +134,9 @@ public final class MemoryScreen {
 
         semanticSwitch = settingSwitch(controls, "Semantic retrieval",
                 "Find related memories by meaning using a small local model.", semanticEnabled);
-        semanticSwitch.setOnCheckedChangeListener((button, checked) -> listener.onSemanticRetrievalChanged(checked));
+        semanticSwitch.setOnCheckedChangeListener((button, checked) -> {
+            if (!suppressSemanticCallback) listener.onSemanticRetrievalChanged(checked);
+        });
 
         modelButton = AppButton.text(activity,
                 modelInstalled ? "Remove downloaded local model" : "Download local embedding model · ~23 MB",
@@ -193,7 +196,11 @@ public final class MemoryScreen {
     public void setEmbeddingModelInstalled(boolean installed) {
         modelButton.setText(installed ? "Remove downloaded local model" : "Download local embedding model · ~23 MB");
     }
-    public void setSemanticChecked(boolean checked) { semanticSwitch.setChecked(checked); }
+    public void setSemanticChecked(boolean checked) {
+        suppressSemanticCallback = true;
+        semanticSwitch.setChecked(checked);
+        suppressSemanticCallback = false;
+    }
 
     private void updateCategoryChips(LinearLayout categories) {
         for (int i = 0; i < categories.getChildCount(); i++) {
