@@ -68,7 +68,6 @@ internal fun PersonalAiApp(
     onDeleteProvider: (ApiConfig) -> Unit,
     onAddMemory: () -> Unit, onEditMemory: (AppDb.Memory) -> Unit,
     onPinMemory: (AppDb.Memory) -> Unit, onDeleteMemory: (AppDb.Memory) -> Unit,
-    onSaveMemory: (String, String, String) -> Unit,
     onMemoryRecallChange: (Boolean) -> Unit, onAutomaticSaveChange: (Boolean) -> Unit,
     onSemanticChange: (Boolean) -> Unit, onInstallModel: () -> Unit, onRemoveModel: () -> Unit,
     onExportMemory: () -> Unit, onImportMemory: () -> Unit, onClearMemory: () -> Unit,
@@ -77,7 +76,6 @@ internal fun PersonalAiApp(
     onSearchResult: (AppDb.SearchResult) -> Unit, onSearchQuery: (String) -> List<AppDb.SearchResult>,
     scrollTargetMessageId: Long, onSearchTargetConsumed: () -> Unit,
     onRefreshMemoryStatus: () -> Unit,
-    providerRevision: Int, memoryRevision: Int,
     providerDraft: ProviderDraft?, onDismissProvider: () -> Unit, onSaveProvider: (ProviderDraft) -> Unit,
     onTestProviderDraft: (ProviderDraft) -> Unit, providerToDelete: ApiConfig?,
     onDismissDeleteProvider: () -> Unit, onConfirmDeleteProvider: () -> Unit,
@@ -109,7 +107,7 @@ internal fun PersonalAiApp(
             ) {
                 DrawerContent(
                     page = page, chats = chats, conversationId = conversationId,
-                    modelSummary = modelSummary,
+                    assistantName = title, modelSummary = modelSummary,
                     onNewChat = onNewChat, onOpenConversation = onOpenConversation,
                     onPageChange = onPageChange
                 )
@@ -234,7 +232,7 @@ internal fun PersonalAiApp(
 @Composable
 private fun DrawerContent(
     page: AppPage, chats: List<AppDb.Conversation>, conversationId: String,
-    modelSummary: String, onNewChat: () -> Unit, onOpenConversation: (String) -> Unit,
+    assistantName: String, modelSummary: String, onNewChat: () -> Unit, onOpenConversation: (String) -> Unit,
     onPageChange: (AppPage) -> Unit
 ) {
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
@@ -244,8 +242,8 @@ private fun DrawerContent(
             }
             Spacer(Modifier.width(12.dp))
             Column {
-                Text("Personal AI", fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Text("Private · on your device", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                Text(assistantName, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
+                Text("On-device conversation history", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
             }
         }
         FilledTonalButton(onClick = onNewChat, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp)) {
@@ -357,7 +355,7 @@ internal fun ChatPage(
             Spacer(Modifier.height(20.dp))
             Text("What can I help with?", fontSize = 25.sp, fontWeight = FontWeight.SemiBold)
             Spacer(Modifier.height(8.dp))
-            Text("Ask anything. Your chats and personal memory stay on this device.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+            Text("Your history is saved locally; prompts are sent to your selected provider.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
             Spacer(Modifier.height(28.dp))
             listOf("Explain a difficult concept simply", "Help me write or improve something", "Brainstorm ideas for a project").forEach { prompt ->
                 Surface(
@@ -508,7 +506,7 @@ private fun ChatComposer(
                         )
                     )
                     Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("Private · stored locally", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                        Text("History saved locally", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                         Spacer(Modifier.weight(1f))
                         if (busy) {
                             FilledIconButton(onClick = onStop, modifier = Modifier.size(40.dp)) {
