@@ -69,7 +69,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return result;
     }
 
-    long addMessage(String conversationId, String role, String content) {
+    public long addMessage(String conversationId, String role, String content) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
         try {
@@ -100,7 +100,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return messageId;
     }
 
-    List<ChatMessage> messages(String conversationId, int limit) {
+    public List<ChatMessage> messages(String conversationId, int limit) {
         ArrayList<ChatMessage> result = new ArrayList<>();
         try (Cursor c = getReadableDatabase().rawQuery(
                 "SELECT id,role,content,created_at FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
@@ -245,7 +245,7 @@ public final class AppDb extends SQLiteOpenHelper {
                 new String[]{conversationId, expectedSummary}) > 0;
     }
 
-    String relevantConversationSummaries(String prompt, float[] queryEmbedding) {
+    public String relevantConversationSummaries(String prompt, float[] queryEmbedding) {
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         final java.util.ArrayList<String> matches = new java.util.ArrayList<>();
         final java.util.ArrayList<Float> scores = new java.util.ArrayList<>();
@@ -284,7 +284,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return result.toString();
     }
 
-    String searchMessagesAcrossConversations(String prompt, String excludedConversationId, int limit) {
+    public String searchMessagesAcrossConversations(String prompt, String excludedConversationId, int limit) {
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         if (queryTokens.isEmpty() || limit <= 0) return "";
         final java.util.ArrayList<String> candidates = new java.util.ArrayList<>();
@@ -321,7 +321,7 @@ public final class AppDb extends SQLiteOpenHelper {
         return result.toString();
     }
 
-    String summary(String conversationId) {
+    public String summary(String conversationId) {
         try (Cursor c = getReadableDatabase().query("conversations", new String[]{"summary"}, "id=?",
                 new String[]{conversationId}, null, null, null)) { return c.moveToFirst() ? c.getString(0) : ""; }
     }
@@ -481,7 +481,7 @@ public final class AppDb extends SQLiteOpenHelper {
 
     String relevantMemories(String prompt) { return relevantMemories(prompt, null); }
 
-    String relevantMemories(String prompt, float[] queryEmbedding) {
+    public String relevantMemories(String prompt, float[] queryEmbedding) {
         List<Memory> all = memories(null);
         java.util.Set<String> queryTokens = MemoryDeduplicator.tokens(prompt);
         ArrayList<Memory> ranked = new ArrayList<>();
