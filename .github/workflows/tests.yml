@@ -31,6 +31,20 @@ jobs:
         run: sh tests/run.sh
       - name: Compile Android debug APK
         run: gradle --no-daemon :app:assembleDebug
+      - name: Verify ARM-only APK packaging
+        shell: bash
+        run: |
+          set -euo pipefail
+          universal=app/build/outputs/apk/debug/app-universal-debug.apk
+          test -s "$universal"
+          entries="$(unzip -Z1 "$universal")"
+          grep -q '^lib/arm64-v8a/' <<< "$entries"
+          grep -q '^lib/armeabi-v7a/' <<< "$entries"
+          if grep '^lib/' <<< "$entries" | grep -Ev '^lib/(arm64-v8a|armeabi-v7a)/' >/dev/null; then
+            echo "APK contains a native ABI outside the supported ARM targets."
+            exit 1
+          fi
+          echo "Universal APK contains ARM64 and ARMv7 libraries only."
       - name: Run Android SQLite tests with Robolectric
         run: gradle --no-daemon :app:testDebugUnitTest
       - name: Upload installable debug APK
