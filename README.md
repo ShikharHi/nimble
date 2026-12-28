@@ -48,7 +48,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 ## Architecture
 
 - `MainActivity`: app coordinator for chat state, lifecycle, generation, and background task orchestration.
-- `ui.chat.ChatScreen`: responsive chat view hierarchy, composer, message viewport, and host callbacks.
+- `ui.chat.ChatScreen` and `MessageAdapter`: responsive chat layout, composer, message rendering, Markdown actions, and empty-state suggestions.
 - `core.ThemeManager`: shared light/dark palette and Android system-bar styling.
 - `ui.navigation.NavigationDrawer`: compact mobile drawer and navigation callbacks.
 - `ui.conversations.ConversationsScreen`: searchable conversation list, pinned/archived filters, and row actions.
