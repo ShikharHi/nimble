@@ -186,7 +186,7 @@ public final class MainActivity extends Activity {
                 .setNegativeButton("Not now", (d, which) -> chatSessionController.dismissSemanticMemorySuggestion())
                 .setPositiveButton("Download model", (d, which) -> installEmbeddingModel())
                 .create();
-        dialog.setOnCancelListener(d -> chatController.dismissSemanticMemorySuggestion());
+        dialog.setOnCancelListener(d -> chatSessionController.dismissSemanticMemorySuggestion());
         dialog.show();
     }
 
@@ -511,7 +511,7 @@ public final class MainActivity extends Activity {
                     @Override public void onSaved() {
                         activeProviderId = providerRepository.activeId();
                         if (providerScreenVisible) showProviders();
-                        else refreshTitle();
+                        else chatSessionController.refreshTitle(conversationId);
                     }
                     @Override public void onToast(String message) { toast(message); }
                 });
