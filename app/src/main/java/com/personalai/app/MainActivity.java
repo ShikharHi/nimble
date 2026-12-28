@@ -46,6 +46,7 @@ import com.personalai.app.ui.conversations.ConversationsScreen;
 import com.personalai.app.ui.settings.SettingsScreen;
 import com.personalai.app.ui.memory.MemoryListView;
 import com.personalai.app.ui.memory.MemoryScreen;
+import com.personalai.app.ui.chat.ChatScreen;
 import com.personalai.app.ui.components.LineIconDrawable;
 import com.personalai.app.ui.components.AppButton;
 import com.personalai.app.ui.components.AppTextField;
@@ -84,6 +85,7 @@ public final class MainActivity extends Activity {
     private Markwon markdown;
     private final ExecutorService background = Executors.newFixedThreadPool(2);
     private LinearLayout root, messageColumn;
+    private ChatScreen chatScreen;
     private NavigationDrawer navigationDrawer;
     private ScrollView messageScroll;
     private EditText composer;
@@ -168,91 +170,24 @@ public final class MainActivity extends Activity {
     }
 
     private void buildChat() {
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        chatScreen = new ChatScreen(this, BG, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
+                new ChatScreen.Listener() {
+                    @Override public void onOpenNavigation() { showNavigationDrawer(); }
+                    @Override public void onSendOrStop() {
+                        if (generating) stopGeneration();
+                        else sendMessage();
+                    }
+                });
+        root = (LinearLayout) chatScreen.view();
+        messageColumn = chatScreen.messageContainer();
+        messageScroll = chatScreen.messageScroll();
+        composer = chatScreen.composer();
+        sendButton = chatScreen.sendButton();
+        titleView = chatScreen.titleView();
+        subtitleView = chatScreen.subtitleView();
+        statusView = chatScreen.statusView();
         setContentView(root);
         applyRootInsets(root);
-
-        LinearLayout top = new LinearLayout(this);
-        top.setGravity(Gravity.CENTER_VERTICAL);
-        top.setOrientation(LinearLayout.HORIZONTAL);
-        top.setPadding(0, 0, 0, dp(5));
-
-        Button menu = iconButton("☰", v -> showNavigationDrawer());
-        menu.setContentDescription("Open navigation");
-        top.addView(menu, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        LinearLayout heading = new LinearLayout(this);
-        heading.setOrientation(LinearLayout.VERTICAL);
-        heading.setGravity(Gravity.CENTER_VERTICAL);
-        heading.setPadding(dp(8), 0, dp(4), 0);
-        titleView = text("New chat", 15, TEXT, true);
-        titleView.setMaxLines(1);
-        titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        subtitleView = text(activeProviderSummary(), 11, MUTED, false);
-        subtitleView.setMaxLines(1);
-        subtitleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        heading.addView(titleView);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(2);
-        heading.addView(subtitleView, subtitleParams);
-        top.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
-
-        root.addView(top);
-
-        statusView = text("", 11, MUTED, false);
-        statusView.setPadding(dp(4), dp(1), dp(4), dp(1));
-        statusView.setMinHeight(0);
-        root.addView(statusView, new LinearLayout.LayoutParams(-1, -2));
-
-        messageScroll = new ScrollView(this);
-        messageScroll.setFillViewport(true);
-        messageScroll.setClipToPadding(false);
-        messageScroll.setVerticalScrollBarEnabled(false);
-        messageColumn = new LinearLayout(this);
-        messageColumn.setOrientation(LinearLayout.VERTICAL);
-        messageColumn.setPadding(dp(2), dp(12), dp(2), dp(20));
-        messageColumn.setClipToPadding(false);
-        messageScroll.addView(messageColumn, new ScrollView.LayoutParams(-1, -2));
-        root.addView(messageScroll, new LinearLayout.LayoutParams(-1, 0, 1));
-
-        LinearLayout composerShell = new LinearLayout(this);
-        composerShell.setGravity(Gravity.BOTTOM | Gravity.CENTER_VERTICAL);
-        composerShell.setOrientation(LinearLayout.HORIZONTAL);
-        composerShell.setPadding(dp(14), dp(7), dp(7), dp(7));
-        composerShell.setBackground(roundStroke(SURFACE_HIGH, 27, BORDER));
-
-        composer = new EditText(this);
-        composer.setTextColor(TEXT);
-        composer.setHintTextColor(MUTED);
-        composer.setHint("Message Personal AI");
-        composer.setTextSize(16);
-        composer.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        composer.setMinLines(1);
-        composer.setMaxLines(7);
-        composer.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
-                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        composer.setBackgroundColor(Color.TRANSPARENT);
-        composer.setPadding(dp(5), dp(8), dp(7), dp(8));
-        composer.setOverScrollMode(View.OVER_SCROLL_NEVER);
-        composerShell.addView(composer, new LinearLayout.LayoutParams(0, -2, 1));
-
-        sendButton = iconButton("↑", v -> {
-            if (generating) stopGeneration();
-            else sendMessage();
-        });
-        sendButton.setTextSize(24);
-        sendButton.setTextColor(BG);
-        sendButton.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        sendButton.setBackground(round(ACCENT, 22));
-        sendButton.setContentDescription("Send message");
-        composerShell.addView(sendButton, new LinearLayout.LayoutParams(dp(44), dp(44)));
-
-        LinearLayout.LayoutParams composerParams = new LinearLayout.LayoutParams(-1, -2);
-        composerParams.topMargin = dp(8);
-        root.addView(composerShell, composerParams);
-
         refreshTitle();
     }
 
