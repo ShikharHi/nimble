@@ -1,5 +1,7 @@
 package com.personalai.app
 
+import com.personalai.app.agent.workspace.WorkspaceArtifact
+
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*

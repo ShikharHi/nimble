@@ -1,5 +1,7 @@
 package com.personalai.app
 
+import com.personalai.app.agent.workspace.WorkspaceArtifact
+
 import androidx.activity.compose.BackHandler
 import android.widget.TextView
 import androidx.compose.ui.viewinterop.AndroidView
