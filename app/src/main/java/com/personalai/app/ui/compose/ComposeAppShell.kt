@@ -285,7 +285,7 @@ private fun DrawerItem(label: String, icon: androidx.compose.ui.graphics.vector.
 }
 
 @Composable
-private fun ChatPage(
+internal fun ChatPage(
     messages: List<UiMessage>, isStreaming: Boolean, streamText: String,
     isPreparing: Boolean, statusText: String, inlineError: String,
     onPrompt: (String) -> Unit, modifier: Modifier = Modifier
