@@ -67,7 +67,7 @@ public final class ConversationScreenController {
                         listener.onSelectConversation(item.id);
                     }
                     @Override public void onConversationLongPress(AppDb.Conversation item) {
-                        showConversationActions(item, currentConversationId);
+                        showActions(item, currentConversationId);
                     }
                 });
         return screen.view();
@@ -77,7 +77,7 @@ public final class ConversationScreenController {
         if (screen != null) screen.refresh();
     }
 
-    private void showConversationActions(AppDb.Conversation item, String currentConversationId) {
+    public void showActions(AppDb.Conversation item, String currentConversationId) {
         String[] actions = {
                 item.pinned ? "Unpin" : "Pin",
                 "Rename",
@@ -143,7 +143,7 @@ public final class ConversationScreenController {
                 }).show();
     }
 
-    private void showGlobalSearch() {
+    public void showGlobalSearch() {
         EditText query = AppTextField.create(activity, "", false,
                 textColor, mutedColor, surfaceHigh, border);
         query.setHint("Search messages and conversations");
