@@ -288,4 +288,31 @@ public final class AppDbTest {
         assertEquals("fourth", window.get(2).content);
     }
 
+
+    @Test public void agentMemoriesUseTheSameDatabaseButStayScopedByAgent() {
+        long id = db.saveAgentMemory("researcher", "Projects", "Nimble agent runtime is Kotlin-native.");
+
+        assertTrue(id > 0);
+        assertEquals(1, db.searchAgentMemories("Kotlin", "researcher", 8).size());
+        assertTrue(db.searchAgentMemories("Kotlin", "coder", 8).isEmpty());
+        assertTrue(db.memories(null).stream().anyMatch(memory -> memory.id == id));
+    }
+
+    @Test public void versionThreeDatabaseAddsAgentMemoryScopeWithoutLosingFacts() {
+        db.close();
+        context.deleteDatabase("personal_ai.db");
+        android.database.sqlite.SQLiteDatabase legacy = android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(
+                context.getDatabasePath("personal_ai.db"), null);
+        legacy.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)");
+        legacy.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)");
+        legacy.execSQL("INSERT INTO memories(category,content,source_id,updated_at) VALUES('Personal','Existing saved fact','legacy',1)");
+        legacy.setVersion(3);
+        legacy.close();
+
+        db = new AppDb(context);
+
+        assertEquals(1, db.searchAgentMemories("Existing saved fact", "default", 8).size());
+        assertEquals("Existing saved fact", db.memories(null).get(0).content);
+    }
+
 }
