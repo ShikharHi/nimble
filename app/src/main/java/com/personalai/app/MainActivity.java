@@ -2,24 +2,13 @@ package com.personalai.app;
 
 import android.app.Activity;
 import android.app.AlertDialog;
-import android.content.ClipData;
-import android.content.ClipboardManager;
-import android.content.Context;
 import android.content.Intent;
 import android.graphics.Color;
-import android.graphics.Typeface;
-import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
 import android.view.View;
-import android.view.inputmethod.InputMethodManager;
-import android.widget.Button;
-import android.widget.EditText;
 import android.widget.LinearLayout;
-import android.widget.ScrollView;
-import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.work.Data;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
@@ -35,10 +24,7 @@ import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationScreenController;
 import com.personalai.app.ui.settings.SettingsScreenController;
-import com.personalai.app.ui.memory.MemoryScreen;
 import com.personalai.app.ui.memory.MemoryScreenController;
-import com.personalai.app.ui.components.AppButton;
-import com.personalai.app.ui.components.AppTextField;
 
 import io.noties.markwon.Markwon;
 import io.noties.markwon.ext.tables.TablePlugin;
@@ -551,52 +537,22 @@ public final class MainActivity extends Activity {
 
 
     private void toast(String message) { if (!destroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
-    private GradientDrawable roundStroke(int color, int radius, int strokeColor) {
-        GradientDrawable drawable = new GradientDrawable();
-        drawable.setColor(color);
-        drawable.setCornerRadius(dp(radius));
-        drawable.setStroke(dp(1), strokeColor);
-        return drawable;
-    }
 
-    private android.graphics.drawable.Drawable rippleBackground(int fill, int radius, int strokeColor) {
-        int ripple = Color.argb(44, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT));
-        return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(ripple),
-                roundStroke(fill, radius, strokeColor),
-                round(fill, radius));
-    }
 
-    private EditText editField(String value, boolean multiline) {
-        return AppTextField.create(this, value, multiline, TEXT, MUTED, SURFACE_HIGH, BORDER);
-    }
-    private LinearLayout column() {
-        LinearLayout layout = new LinearLayout(this);
-        layout.setOrientation(LinearLayout.VERTICAL);
-        layout.setPadding(dp(2), dp(4), dp(2), dp(8));
-        return layout;
-    }
-    private void setIconButtonGraphic(Button button, String name) {
-        setIconButtonGraphic(button, name, TEXT);
-    }
+
+
+
+
+
 
     private void setIconButtonGraphic(Button button, String name, int color) {
         AppButton.setIcon(button, name, color, this);
     }
 
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
-        if (bold) view.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        return view;
-    }
-    private GradientDrawable round(int color, int radius) {
-        GradientDrawable drawable = new GradientDrawable(); drawable.setColor(color); drawable.setCornerRadius(dp(radius));
-        return drawable;
-    }
+
+
     private int dp(int value) { return Math.round(value * getResources().getDisplayMetrics().density); }
 
-    private static final int REQUEST_EXPORT_MEMORIES = 4101;
-    private static final int REQUEST_IMPORT_MEMORIES = 4102;
 
 
 
