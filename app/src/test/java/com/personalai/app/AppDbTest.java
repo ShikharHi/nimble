@@ -321,14 +321,13 @@ public final class AppDbTest {
         db.addMessage(conversationId, "user", "First turn");
         db.addMessage(conversationId, "assistant", "First answer");
 
-        List<String> rolesAndMessages = new java.util.ArrayList<>();
-        for (java.util.Map.Entry<String, String> message : db.recentConversationMessages(conversationId, 24)) {
-            rolesAndMessages.add(message.getKey() + ":" + message.getValue());
-        }
+        List<kotlin.Pair<String, String>> history = db.recentConversationMessages(conversationId, 24);
 
-        assertEquals(2, rolesAndMessages.size());
-        assertEquals("user:First turn", rolesAndMessages.get(0));
-        assertEquals("assistant:First answer", rolesAndMessages.get(1));
+        assertEquals(2, history.size());
+        assertEquals("user", history.get(0).getFirst());
+        assertEquals("First turn", history.get(0).getSecond());
+        assertEquals("assistant", history.get(1).getFirst());
+        assertEquals("First answer", history.get(1).getSecond());
     }
 
     @Test public void agentContextUsesItsScopedFactsAndPastConversationSummaries() {
