@@ -4,10 +4,16 @@ import android.app.Activity;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.view.View;
 import android.widget.Button;
 
-/** Shared native button styles used across chat and secondary screens. */
+/**
+ * Shared native button styles.
+ *
+ * The caller owns the final layout dimensions. In particular, compact filter chips must
+ * not be silently expanded by TextView's minimum height and clipped by their parent.
+ */
 public final class AppButton {
     private AppButton() {}
 
@@ -16,16 +22,19 @@ public final class AppButton {
         Button button = new Button(activity);
         button.setText("");
         button.setTextColor(textColor);
+        button.setTextSize(0);
         button.setAllCaps(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(activity, 44));
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
         button.setPadding(0, 0, 0, 0);
-        button.setGravity(android.view.Gravity.CENTER);
+        button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
-        button.setBackground(ripple(accent, Color.TRANSPARENT, 22, Color.TRANSPARENT, activity));
+        button.setBackground(ripple(accent, Color.TRANSPARENT, 12, Color.TRANSPARENT, activity));
         button.setStateListAnimator(null);
         button.setFocusable(true);
+        button.setClickable(true);
         button.setContentDescription(label);
         setIcon(button, iconName(label), textColor, activity);
         button.setOnClickListener(action);
@@ -36,16 +45,19 @@ public final class AppButton {
                               int textColor, int surface, int accent, int border) {
         Button button = new Button(activity);
         button.setText(label);
-        button.setTextSize(13);
+        button.setTextSize(14);
         button.setTextColor(textColor);
         button.setAllCaps(false);
         button.setMinWidth(0);
         button.setMinimumWidth(0);
-        button.setMinHeight(dp(activity, 40));
+        // LayoutParams define the control height (chips, compact actions, and full buttons
+        // intentionally use different heights).
+        button.setMinHeight(0);
+        button.setMinimumHeight(0);
         button.setPadding(dp(activity, 12), 0, dp(activity, 12), 0);
-        button.setGravity(android.view.Gravity.CENTER);
+        button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
-        button.setBackground(ripple(accent, surface, 14, border, activity));
+        button.setBackground(ripple(accent, surface, 12, border, activity));
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         button.setStateListAnimator(null);
         button.setFocusable(true);
@@ -57,17 +69,20 @@ public final class AppButton {
                                  int background, int textColor, int accent) {
         Button button = text(activity, label, action, textColor, background, accent, background);
         button.setTextColor(textColor);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setBackground(round(background, 15, activity));
+        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
+        button.setBackground(ripple(accent, background, 14, background, activity));
         return button;
     }
 
     public static void setIcon(Button button, String name, int color, Activity activity) {
         LineIconDrawable icon = new LineIconDrawable(name, color);
-        int size = dp(activity, 22);
+        int size = dp(activity, 21);
         icon.setBounds(0, 0, size, size);
         button.setCompoundDrawables(null, icon, null, null);
+        button.setCompoundDrawablePadding(0);
         button.setText("");
+        button.setGravity(Gravity.CENTER);
+        button.setIncludeFontPadding(false);
     }
 
     private static String iconName(String label) {
@@ -75,17 +90,18 @@ public final class AppButton {
         if ("☰".equals(label)) return "menu";
         if ("＋".equals(label) || "+".equals(label)) return "add";
         if ("⋯".equals(label) || "···".equals(label)) return "more";
-        if ("‹".equals(label)) return "back";
         if ("↑".equals(label)) return "send";
         if ("■".equals(label)) return "stop";
         if ("…".equals(label)) return "pending";
         return "sparkles";
     }
 
-    private static android.graphics.drawable.Drawable ripple(int accent, int fill, int radius, int stroke, Activity activity) {
-        int color = Color.argb(44, Color.red(accent), Color.green(accent), Color.blue(accent));
+    private static android.graphics.drawable.Drawable ripple(int accent, int fill, int radius,
+                                                               int stroke, Activity activity) {
+        int color = Color.argb(34, Color.red(accent), Color.green(accent), Color.blue(accent));
         return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(color), roundStroke(fill, radius, stroke, activity),
+                android.content.res.ColorStateList.valueOf(color),
+                roundStroke(fill, radius, stroke, activity),
                 round(fill, radius, activity));
     }
 

@@ -225,7 +225,7 @@ public final class MainActivity extends Activity {
     private void showNavigationDrawer() {
         if (navigationDrawer != null || root == null) return;
         navigationDrawer = new NavigationDrawer(this, BG, SURFACE, SURFACE_HIGH, BORDER,
-                TEXT, MUTED, ACCENT, db.conversations(false), conversationId,
+                TEXT, MUTED, ACCENT, db.conversations(false), conversationId, activeProviderSummary(),
                 new NavigationDrawer.Listener() {
                     @Override public void onNewChat() {
                         if (chatSessionController != null && (chatSessionController.isGenerating() || chatSessionController.isPreparing())) {

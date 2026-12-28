@@ -149,9 +149,9 @@ public final class MemoryScreen {
         LinearLayout dataActions = new LinearLayout(activity);
         dataActions.setGravity(Gravity.CENTER_VERTICAL);
         dataActions.addView(action("Export", listener::onExport, textColor),
-                new LinearLayout.LayoutParams(0, dp(38), 1));
+                new LinearLayout.LayoutParams(0, dp(44), 1));
         dataActions.addView(action("Import", listener::onImport, textColor),
-                new LinearLayout.LayoutParams(0, dp(38), 1));
+                new LinearLayout.LayoutParams(0, dp(44), 1));
         dataActions.addView(action("Clear all", listener::onClearAll, dangerColor),
                 new LinearLayout.LayoutParams(0, dp(38), 1));
         LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(44));
@@ -242,7 +242,8 @@ public final class MemoryScreen {
     private TextView action(String label, Runnable callback, int color) {
         TextView view = text(label, 11, color, true);
         view.setGravity(Gravity.CENTER);
-        view.setMinHeight(dp(44));
+        view.setMinHeight(0);
+        view.setMinimumHeight(0);
         view.setBackground(ripple());
         view.setOnClickListener(v -> callback.run());
         return view;

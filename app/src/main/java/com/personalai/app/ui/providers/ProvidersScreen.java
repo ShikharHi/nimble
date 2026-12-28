@@ -119,9 +119,9 @@ public final class ProvidersScreen {
             if (!active) actions.addView(action("Use", () -> listener.onUseProvider(config)),
                     new LinearLayout.LayoutParams(-2, dp(44)));
             actions.addView(action("Edit", () -> listener.onEditProvider(config)),
-                    new LinearLayout.LayoutParams(-2, dp(38)));
+                    new LinearLayout.LayoutParams(-2, dp(44)));
             actions.addView(action("More", () -> listener.onMore(config)),
-                    new LinearLayout.LayoutParams(-2, dp(38)));
+                    new LinearLayout.LayoutParams(-2, dp(44)));
             item.addView(actions, actionsParams);
             list.addView(item);
             View divider = new View(activity);
@@ -137,7 +137,8 @@ public final class ProvidersScreen {
         TextView view = text(label, 12, accentColor, true);
         view.setGravity(Gravity.CENTER);
         view.setPadding(dp(12), 0, dp(12), 0);
-        view.setMinHeight(dp(44));
+        view.setMinHeight(0);
+        view.setMinimumHeight(0);
         view.setBackground(new android.graphics.drawable.RippleDrawable(
                 android.content.res.ColorStateList.valueOf(Color.argb(36, Color.red(accentColor),
                         Color.green(accentColor), Color.blue(accentColor))), null, null));

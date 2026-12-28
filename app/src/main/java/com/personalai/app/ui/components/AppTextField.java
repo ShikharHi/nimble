@@ -1,7 +1,6 @@
 package com.personalai.app.ui.components;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.graphics.drawable.GradientDrawable;
 import android.view.Gravity;
 import android.widget.EditText;
@@ -16,17 +15,22 @@ public final class AppTextField {
         field.setTextColor(textColor);
         field.setHintTextColor(hintColor);
         field.setTextSize(15);
+        field.setIncludeFontPadding(false);
         field.setSingleLine(!multiline);
         field.setText(value == null ? "" : value);
-        int horizontal = dp(activity, 13);
-        int vertical = dp(activity, 11);
+        int horizontal = dp(activity, 14);
+        int vertical = dp(activity, 12);
         field.setPadding(horizontal, vertical, horizontal, vertical);
+
         GradientDrawable background = new GradientDrawable();
         background.setColor(surface);
-        background.setCornerRadius(dp(activity, 9));
+        background.setCornerRadius(dp(activity, 12));
         background.setStroke(dp(activity, 1), border);
         field.setBackground(background);
         field.setHighlightColor(textColor);
+        field.setMinWidth(0);
+        field.setMinimumWidth(0);
+
         if (multiline) {
             field.setMinLines(3);
             field.setMaxLines(6);
