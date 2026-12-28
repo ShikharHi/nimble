@@ -13,8 +13,6 @@ class AgentStore(context: Context) : SQLiteOpenHelper(context, "nimble_agent.db"
         db.execSQL("CREATE INDEX agent_tasks_conversation_idx ON agent_tasks(agent_id, conversation_id, created_at)")
         db.execSQL("CREATE TABLE agent_events (id INTEGER PRIMARY KEY AUTOINCREMENT, task_id TEXT NOT NULL REFERENCES agent_tasks(id) ON DELETE CASCADE, kind TEXT NOT NULL, payload TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX agent_events_task_idx ON agent_events(task_id, id)")
-        db.execSQL("CREATE TABLE agent_memories (id INTEGER PRIMARY KEY AUTOINCREMENT, agent_id TEXT NOT NULL DEFAULT 'default', category TEXT NOT NULL, content TEXT NOT NULL, pinned INTEGER NOT NULL DEFAULT 0, created_at INTEGER NOT NULL, updated_at INTEGER NOT NULL)")
-        db.execSQL("CREATE INDEX agent_memories_scope_idx ON agent_memories(agent_id, category, updated_at)")
     }
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) { /* additive migrations */ }
     fun createTask(id: String, agentId: String, conversationId: String, prompt: String, now: Long = System.currentTimeMillis()) {
