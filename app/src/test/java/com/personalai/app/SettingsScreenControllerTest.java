@@ -48,7 +48,7 @@ public final class SettingsScreenControllerTest {
 
 
     private Switch findSwitch(View view, String title) {
-        if (view instanceof Switch && title.equals(((Switch) view).getText().toString())) {
+        if (view instanceof Switch && title.equals(((Switch) view).getContentDescription().toString())) {
             return (Switch) view;
         }
         if (view instanceof ViewGroup) {
