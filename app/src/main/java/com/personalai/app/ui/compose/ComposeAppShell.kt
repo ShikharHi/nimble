@@ -308,20 +308,34 @@ internal fun ChatPage(
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var skipNextAutoScroll by remember { mutableStateOf(false) }
-    LaunchedEffect(messages.size, streamText, scrollTargetMessageId) {
+    LaunchedEffect(
+        messages.size, streamText, scrollTargetMessageId,
+        isStreaming, isPreparing, inlineError, statusText
+    ) {
         if (scrollTargetMessageId > 0L) {
             val index = messages.indexOfFirst { it.id == scrollTargetMessageId }
             if (index >= 0) {
                 skipNextAutoScroll = true
                 listState.animateScrollToItem(index)
-                onSearchTargetConsumed()
-            } else {
-                onSearchTargetConsumed()
             }
+            onSearchTargetConsumed()
         } else if (skipNextAutoScroll) {
             skipNextAutoScroll = false
-        } else if (messages.isNotEmpty() || isStreaming) {
-            listState.animateScrollToItem((messages.size + if (isStreaming) 1 else 0).coerceAtLeast(0))
+        } else {
+            val layout = listState.layoutInfo
+            val lastVisibleIndex = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+            val wasNearBottom = layout.totalItemsCount == 0 ||
+                lastVisibleIndex >= layout.totalItemsCount - 2
+            val trailingItems =
+                (if (isStreaming || isPreparing) 1 else 0) +
+                (if (inlineError.isNotBlank()) 1 else 0) +
+                (if (statusText.isNotBlank()) 1 else 0)
+            val lastItemIndex = (messages.size + trailingItems - 1).coerceAtLeast(0)
+            val hasListContent = messages.isNotEmpty() || isStreaming || isPreparing ||
+                inlineError.isNotBlank() || statusText.isNotBlank()
+            if (wasNearBottom && hasListContent) {
+                listState.animateScrollToItem(lastItemIndex)
+            }
         }
     }
     if (messages.isEmpty() && !isStreaming && !isPreparing) {
