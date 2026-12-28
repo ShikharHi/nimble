@@ -1,6 +1,9 @@
 package com.personalai.app
 
 import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -228,6 +231,9 @@ class ComposeMainActivity : ComponentActivity() {
                     onOpenConversation = { openConversation(it) },
                     onSend = { sendMessage(it) },
                     onStop = { stopGeneration() },
+                    onCopyMessage = { copyMessage(it) },
+                    onRegenerateMessage = { regenerateAssistant(it) },
+                    onEditMessage = { messageId, edited -> editUserMessage(messageId, edited) },
                     onOpenProviders = { page = AppPage.Providers; drawerOpen = false; refreshProviderState() },
                     onSaveSettings = { assistantName, preferredName, personality, detailed, light ->
                         preferences.shared().edit()
@@ -407,6 +413,69 @@ class ComposeMainActivity : ComponentActivity() {
         chatController.stop()
         refreshMessages()
     }
+
+    private fun copyMessage(content: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Message", content))
+            toast("Copied to clipboard")
+        }
+    }
+
+    private fun regenerateAssistant(messageId: Long) {
+        if (chatController.isGenerating || chatController.isPreparing) {
+            toast("Stop the current response first.")
+            return
+        }
+        if (!db.removeAssistantMessageAndFollowing(conversationId, messageId)) {
+            toast("That response is no longer available to regenerate.")
+            return
+        }
+        val remaining = db.messages(conversationId, 1)
+        if (remaining.isEmpty() || remaining.first().role != "user") {
+            toast("There is no user message before that response.")
+            refreshMessages()
+            return
+        }
+        refreshMessages()
+        requestAssistantTurn(conversationId)
+    }
+
+    private fun editUserMessage(messageId: Long, updatedText: String) {
+        if (chatController.isGenerating || chatController.isPreparing) {
+            toast("Wait for the current response to finish before editing.")
+            return
+        }
+        val updated = updatedText.trim()
+        if (updated.isEmpty()) {
+            toast("Message cannot be empty.")
+            return
+        }
+        if (!db.editUserMessageAndDeleteFollowing(conversationId, messageId, updated)) {
+            toast("That message is no longer available to edit.")
+            return
+        }
+        refreshMessages()
+        requestAssistantTurn(conversationId)
+    }
+
+    private fun requestAssistantTurn(targetConversationId: String) {
+        val config = try {
+            providerRepository.activeConfig()
+        } catch (_: Exception) {
+            null
+        }
+        if (config == null || config.baseUrl.isNullOrBlank() ||
+            config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
+            toast("Choose a provider with a valid endpoint, model, and API token.")
+            page = AppPage.Providers
+            refreshProviderState()
+            return
+        }
+        PersonalizationBuilder.apply(config, preferences)
+        chatController.generate(config, targetConversationId)
+    }
+
 
     private fun openProviderEditor(config: ApiConfig?) {
         if (config == null) {
