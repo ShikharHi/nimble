@@ -130,6 +130,32 @@ public final class AppDb extends SQLiteOpenHelper {
         return result;
     }
 
+    public List<ChatMessage> messagesAroundMessage(String conversationId, long messageId,
+                                                    int before, int after) {
+        int count;
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT COUNT(*) FROM messages WHERE conversation_id=? AND id<=?",
+                new String[]{conversationId, Long.toString(messageId)})) {
+            count = cursor.moveToFirst() ? cursor.getInt(0) : 0;
+        }
+        if (count == 0) return messages(conversationId, Math.max(1, before + after + 1));
+        int limit = Math.max(1, before + after + 1);
+        int offset = Math.max(0, count - Math.max(0, before) - 1);
+        ArrayList<ChatMessage> result = new ArrayList<>();
+        try (Cursor cursor = getReadableDatabase().rawQuery(
+                "SELECT id,role,content,created_at FROM messages WHERE conversation_id=? "
+                        + "ORDER BY id ASC LIMIT ? OFFSET ?",
+                new String[]{conversationId, Integer.toString(limit), Integer.toString(offset)})) {
+            while (cursor.moveToNext()) {
+                ChatMessage message = new ChatMessage(cursor.getString(1), cursor.getString(2));
+                message.id = cursor.getLong(0);
+                message.createdAt = cursor.getLong(3);
+                result.add(message);
+            }
+        }
+        return result;
+    }
+
     void replaceLastMessage(String conversationId, String role, String content) {
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
