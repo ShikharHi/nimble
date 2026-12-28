@@ -242,7 +242,8 @@ class ComposeMainActivity : ComponentActivity() {
                         refreshProviderState()
                         toast("Using " + config.name)
                     },
-                    onTestProvider = { testProviderConfig(it) },
+                    onTestProvider = { testProvider(it) },
+                    onTestProviderConfig = { testProviderConfig(it) },
                     onDeleteProvider = { providerToDelete = it },
                     onAddMemory = { memoryToEdit = null; memoryEditorOpen = true },
                     onEditMemory = { memoryToEdit = it; memoryEditorOpen = true },
@@ -261,6 +262,7 @@ class ComposeMainActivity : ComponentActivity() {
                     onClearMemory = { clearMemoryConfirm = true },
                     onConversationAction = { action, item -> handleConversationAction(action, item) },
                     onSearchResult = { result -> openConversation(result.conversationId) },
+                    onSearchQuery = { query -> db.searchMessageResults(query) },
                     onRefreshMemoryStatus = { refreshMemoryStatus() },
                     providerRevision = providerRevision,
                     memoryRevision = memoryRevision,
@@ -490,7 +492,8 @@ class ComposeMainActivity : ComponentActivity() {
             memoryManager.queueEmbedding(background, existing.id, content)
         }
         memoryEditorOpen = false
-        memoryRevision++
+        refreshMemoryState()
+        memoryToEdit = null
         toast("Memory saved on this device.")
     }
 
@@ -631,7 +634,8 @@ private fun PersonalAiApp(
     onStop: () -> Unit, onOpenProviders: () -> Unit,
     onSaveSettings: (String, String, String, Boolean, Boolean) -> Unit,
     onEditProvider: (ApiConfig?) -> Unit, onActivateProvider: (ApiConfig) -> Unit,
-    onTestProvider: (ProviderDraft) -> Unit, onDeleteProvider: (ApiConfig) -> Unit,
+    onTestProvider: (ProviderDraft) -> Unit, onTestProviderConfig: (ApiConfig) -> Unit,
+    onDeleteProvider: (ApiConfig) -> Unit,
     onAddMemory: () -> Unit, onEditMemory: (AppDb.Memory) -> Unit,
     onPinMemory: (AppDb.Memory) -> Unit, onDeleteMemory: (AppDb.Memory) -> Unit,
     onSaveMemory: (String, String, String) -> Unit,
@@ -639,7 +643,8 @@ private fun PersonalAiApp(
     onSemanticChange: (Boolean) -> Unit, onInstallModel: () -> Unit, onRemoveModel: () -> Unit,
     onExportMemory: () -> Unit, onImportMemory: () -> Unit, onClearMemory: () -> Unit,
     onConversationAction: (String, AppDb.Conversation) -> Unit,
-    onSearchResult: (AppDb.SearchResult) -> Unit, onRefreshMemoryStatus: () -> Unit,
+    onSearchResult: (AppDb.SearchResult) -> Unit, onSearchQuery: (String) -> List<AppDb.SearchResult>,
+    onRefreshMemoryStatus: () -> Unit,
     providerRevision: Int, memoryRevision: Int,
     providerDraft: ProviderDraft?, onDismissProvider: () -> Unit, onSaveProvider: (ProviderDraft) -> Unit,
     onTestProviderDraft: (ProviderDraft) -> Unit, providerToDelete: ApiConfig?,
@@ -729,7 +734,7 @@ private fun PersonalAiApp(
                 )
                 AppPage.Conversations -> ConversationsPage(
                     chats, conversationId, onOpenConversation, onConversationAction,
-                    onSearchResult, onSearchQuery = { query -> chatsSearch(query, chats) }, modifier = Modifier.padding(padding)
+                    onSearchResult, onSearchQuery = { query -> onSearchQuery(query) }, modifier = Modifier.padding(padding)
                 )
                 AppPage.Memory -> MemoryPage(
                     memories = memoryItems, recall = memoryRecallEnabled, automatic = automaticMemoryEnabled,
@@ -1005,11 +1010,12 @@ private fun ChatComposer(
 private fun ConversationsPage(
     chats: List<AppDb.Conversation>, currentId: String,
     onOpen: (String) -> Unit, onAction: (String, AppDb.Conversation) -> Unit,
-    onSearchResult: (AppDb.SearchResult) -> Unit, modifier: Modifier = Modifier
+    onSearchResult: (AppDb.SearchResult) -> Unit,
+    onSearchQuery: (String) -> List<AppDb.SearchResult>, modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
-    val results = remember(query) { if (query.isBlank()) emptyList() else emptyList() }
+    val results = remember(query) { if (query.isBlank()) emptyList() else onSearchQuery(query) }
     val filtered = chats.filter {
         when (filter) {
             "Active" -> !it.archived
@@ -1030,27 +1036,24 @@ private fun ConversationsPage(
                 FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 12.sp) })
             }
         }
-        if (query.isNotBlank()) {
-            val messageResults = remember(query) { emptyList<AppDb.SearchResult>() }
-            Text("Matching conversations", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-        }
         LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
-            items(filtered, key = { it.id }) { item ->
-                ConversationCard(item, selected = item.id == currentId, onOpen = { onOpen(item.id) }, onAction = onAction)
-            }
-            if (filtered.isEmpty()) item {
-                EmptyState("No conversations found", "Start a new chat and it will appear here.")
-            }
-        }
-    }
-}
-
-@Composable
+            if (query.isNotBlank()) {
+                items(results, key = { "result-" + it.messageId }) { result ->
+                    Surface(
+                        color = MaterialTheme.colorScheme.surface,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier.fillMaxWidth().clickable { onSearchResult(result) }
+                    ) {
+                        Column(Modifier.padding(13.dp)) {
+                            Text(result.conversationTitle, color = MaterialTheme.colorScheme@Composable
 private fun ConversationCard(
     item: AppDb.Conversation, selected: Boolean,
     onOpen: () -> Unit, onAction: (String, AppDb.Conversation) -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
+    var renaming by remember { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    var newTitle by remember(item.id) { mutableStateOf(item.title ?: "") }
     Surface(
         color = if (selected) MaterialTheme.colorScheme.primary.copy(alpha = 0.09f) else MaterialTheme.colorScheme.surface,
         shape = RoundedCornerShape(15.dp),
@@ -1068,29 +1071,34 @@ private fun ConversationCard(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Conversation actions") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (item.pinned) "Unpin" else "Pin") }, onClick = { menu = false; onAction("pin", item) }, leadingIcon = { Icon(Icons.Default.PushPin, null) })
+                    DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true }, leadingIcon = { Icon(Icons.Default.Edit, null) })
                     DropdownMenuItem(text = { Text(if (item.archived) "Unarchive" else "Archive") }, onClick = { menu = false; onAction(if (item.archived) "unarchive" else "archive", item) }, leadingIcon = { Icon(Icons.Default.Archive, null) })
-                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onAction("delete", item) }, leadingIcon = { Icon(Icons.Default.Delete, null) })
+                    DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true }, leadingIcon = { Icon(Icons.Default.Delete, null) })
                 }
             }
         }
     }
+    if (renaming) AlertDialog(
+        onDismissRequest = { renaming = false }, title = { Text("Rename conversation") },
+        text = { OutlinedTextField(newTitle, { newTitle = it }, singleLine = true, label = { Text("Title") }) },
+        confirmButton = { TextButton(onClick = { if (newTitle.isNotBlank()) onAction("rename:" + newTitle.trim(), item); renaming = false }) { Text("Save") } },
+        dismissButton = { TextButton(onClick = { renaming = false }) { Text("Cancel") } }
+    )
+    if (confirmDelete) AlertDialog(
+        onDismissRequest = { confirmDelete = false }, title = { Text("Delete conversation?") },
+        text = { Text("This permanently deletes this conversation and its messages.") },
+        confirmButton = { TextButton(onClick = { confirmDelete = false; onAction("delete", item) }) { Text("Delete", color = MaterialTheme.colorScheme.error) } },
+        dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+    )
 }
 
 @Composable
 private fun ProvidersPage(
-    revision: Int, onAdd: () -> Unit, onEdit: (ApiConfig?) -> Unit,
-    onActivate: (ApiConfig) -> Unit, onTest: (ProviderDraft) -> Unit,
-    onDelete: (ApiConfig) -> Unit, modifier: Modifier = Modifier
+    providers: List<ApiConfig>, activeId: String, onAdd: () -> Unit,
+    onEdit: (ApiConfig?) -> Unit, onActivate: (ApiConfig) -> Unit,
+    onTest: (ApiConfig) -> Unit, onDelete: (ApiConfig) -> Unit,
+    modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val repo = remember(revision) {
-        val db = AppDb(context)
-        val preferences = AppPreferences(context)
-        ProviderRepository(db, SecretStore(context), preferences).also { /* read-only page repository */ }
-    }
-    val preferences = remember { AppPreferences(context) }
-    val providerList = repo.all()
-    val activeId = repo.activeId()
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 14.dp, bottom = 10.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1100,9 +1108,9 @@ private fun ProvidersPage(
             FilledTonalButton(onClick = onAdd) { Icon(Icons.Default.Add, null); Spacer(Modifier.width(5.dp)); Text("Add") }
         }
         Text("API credentials are encrypted with Android Keystore and are not stored in plain text.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(bottom = 14.dp))
-        if (providerList.isEmpty()) EmptyState("No providers connected", "Add an OpenAI-compatible provider to start chatting.")
+        if (providers.isEmpty()) EmptyState("No providers connected", "Add an OpenAI-compatible provider to start chatting.")
         LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp), contentPadding = PaddingValues(bottom = 30.dp)) {
-            items(providerList, key = { it.id }) { config ->
+            items(providers, key = { it.id }) { config ->
                 var menu by remember { mutableStateOf(false) }
                 Surface(
                     color = MaterialTheme.colorScheme.surface,
@@ -1114,24 +1122,24 @@ private fun ProvidersPage(
                             Column(Modifier.weight(1f)) {
                                 Text(config.name ?: "Provider", fontWeight = FontWeight.SemiBold, fontSize = 15.sp)
                                 Text(config.model ?: "Model not set", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                                Text(config.baseUrl ?: "", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             }
                             if (config.id == activeId) AssistChip(onClick = {}, label = { Text("Active") }, leadingIcon = { Icon(Icons.Default.Check, null, modifier = Modifier.size(15.dp)) })
                             Box {
                                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Provider actions") }
                                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                                     DropdownMenuItem(text = { Text("Edit") }, onClick = { menu = false; onEdit(config) }, leadingIcon = { Icon(Icons.Default.Edit, null) })
-                                    DropdownMenuItem(text = { Text("Test connection") }, onClick = {
-                                        menu = false
-                                        val token = try { repo.readToken(config.id) } catch (_: Exception) { "" }
-                                        onTest(ProviderDraft(config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
-                                    }, leadingIcon = { Icon(Icons.Default.Check, null) })
+                                    DropdownMenuItem(text = { Text("Test connection") }, onClick = { menu = false; onTest(config) }, leadingIcon = { Icon(Icons.Default.Check, null) })
                                     DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; onDelete(config) }, leadingIcon = { Icon(Icons.Default.Delete, null) })
                                 }
                             }
                         }
-                        Spacer(Modifier.height(12.dp))
-                        if (config.id != activeId) OutlinedButton(onClick = { onActivate(config) }, modifier = Modifier.fillMaxWidth()) { Text("Use this provider") }
-                        else Text("This model is used for new chats.", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp)
+                        if (config.id != activeId) {
+                            Spacer(Modifier.height(10.dp))
+                            OutlinedButton(onClick = { onActivate(config) }, modifier = Modifier.fillMaxWidth()) { Text("Use this provider") }
+                        } else {
+                            Text("Used for new chats.", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, modifier = Modifier.padding(top = 10.dp))
+                        }
                     }
                 }
             }
@@ -1179,25 +1187,20 @@ private fun SettingsPage(
 
 @Composable
 private fun MemoryPage(
-    revision: Int, statusText: String, onAdd: () -> Unit, onEdit: (AppDb.Memory) -> Unit,
+    memories: List<AppDb.Memory>, recall: Boolean, automatic: Boolean,
+    semantic: Boolean, modelInstalled: Boolean, statusText: String, downloadProgress: Int,
+    onAdd: () -> Unit, onEdit: (AppDb.Memory) -> Unit,
     onPin: (AppDb.Memory) -> Unit, onDelete: (AppDb.Memory) -> Unit,
-    onRecall: (Boolean) -> Unit, onAutoSave: (Boolean) -> Unit, onSemantic: (Boolean) -> Unit,
-    onInstall: () -> Unit, onRemove: () -> Unit, onExport: () -> Unit, onImport: () -> Unit,
-    onClear: () -> Unit, onRefreshStatus: () -> Unit, modifier: Modifier = Modifier
+    onRecall: (Boolean) -> Unit, onAutoSave: (Boolean) -> Unit,
+    onSemantic: (Boolean) -> Unit, onInstall: () -> Unit, onRemove: () -> Unit,
+    onExport: () -> Unit, onImport: () -> Unit, onClear: () -> Unit,
+    onRefreshStatus: () -> Unit, modifier: Modifier = Modifier
 ) {
-    val context = androidx.compose.ui.platform.LocalContext.current
-    val db = remember(revision) { AppDb(context) }
-    val prefs = remember { AppPreferences(context) }
-    val memories = db.memories(null)
     var query by remember { mutableStateOf("") }
-    val filtered = memories.filter { it.content.contains(query, true) || it.category.contains(query, true) }
     val categories = listOf("All") + memories.map { it.category }.distinct()
     var category by remember { mutableStateOf("All") }
+    val filtered = memories.filter { it.content.contains(query, true) || it.category.contains(query, true) }
     val shown = filtered.filter { category == "All" || it.category == category }
-    val recall = prefs.getBoolean("memory_enabled", true)
-    val automatic = prefs.getBoolean("auto_memory", true)
-    val semantic = prefs.getBoolean("semantic_memory", false)
-    val modelInstalled = remember(revision) { LocalEmbeddingEngine(context).isInstalled() }
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
@@ -1211,9 +1214,7 @@ private fun MemoryPage(
             categories.take(4).forEach { cat -> FilterChip(selected = category == cat, onClick = { category = cat }, label = { Text(cat, fontSize = 11.sp) }) }
         }
         LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 12.dp)) {
-            items(shown, key = { it.id }) { memory ->
-                MemoryCard(memory, onEdit, onPin, onDelete)
-            }
+            items(shown, key = { it.id }) { memory -> MemoryCard(memory, onEdit, onPin, onDelete) }
             if (shown.isEmpty()) item { EmptyState("No saved memories", "Add a fact or preference you want the assistant to remember.") }
         }
         Surface(color = MaterialTheme.colorScheme.surface, shape = RoundedCornerShape(16.dp), border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f))) {
@@ -1221,13 +1222,17 @@ private fun MemoryPage(
                 FormSection("Memory settings")
                 SettingSwitch("Use personal memory", "Recall relevant facts in new responses.", recall, onRecall)
                 SettingSwitch("Automatically save useful details", "Extract memories in the background after chats.", automatic, onAutoSave)
-                SettingSwitch("Semantic retrieval", "Find related memories by meaning using a small local model.", semantic, onSemantic)
+                SettingSwitch("Semantic retrieval", "Find related memories by meaning with a local model.", semantic, onSemantic)
                 Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
                         Text(if (modelInstalled) "Local embedding model installed" else "Local embedding model not installed", fontSize = 12.sp)
                         Text(if (modelInstalled) "Runs on this phone; no cloud embedding API." else "Optional download · about 23 MB", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                     }
                     TextButton(onClick = if (modelInstalled) onRemove else onInstall) { Text(if (modelInstalled) "Remove" else "Install") }
+                }
+                if (downloadProgress >= 0) {
+                    LinearProgressIndicator(progress = { downloadProgress / 100f }, modifier = Modifier.fillMaxWidth())
+                    Text("Downloading local model · $downloadProgress%", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
                 Text(statusText.ifBlank { "Memory processing runs in the background." }, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
