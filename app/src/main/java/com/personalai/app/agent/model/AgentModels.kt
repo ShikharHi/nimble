@@ -9,20 +9,18 @@ data class AgentProvider(
     val headers: Map<String, String> = emptyMap(), val temperature: Double = 0.2,
     val maxTokens: Int = 2048, val timeoutSeconds: Int = 90
 ) {
+    private val localEndpoint = baseUrl.startsWith("http://127.0.0.1") || baseUrl.startsWith("http://localhost")
     init {
-        require(baseUrl.startsWith("https://") || baseUrl.startsWith("http://127.0.0.1") ||
-            baseUrl.startsWith("http://localhost")) { "Provider URL must use HTTPS (HTTP is allowed only for localhost)." }
+        require(baseUrl.startsWith("https://") || localEndpoint) { "Provider URL must use HTTPS (HTTP is allowed only for localhost)." }
         require(model.isNotBlank()) { "A model is required." }
-        require(apiKey.isNotBlank()) { "A provider API key is required." }
+        require(apiKey.isNotBlank() || localEndpoint) { "A provider API key is required for remote providers." }
     }
     val chatCompletionsUrl: String
         get() = baseUrl.trimEnd('/').let { if (it.endsWith("/chat/completions")) it else "$it/chat/completions" }
 }
 data class AgentTask(
-    val id: String = UUID.randomUUID().toString(),
-    val agentId: String = "default",
-    val conversationId: String,
-    val userMessage: String,
+    val id: String = UUID.randomUUID().toString(), val agentId: String = "default",
+    val conversationId: String, val userMessage: String,
     val createdAt: Long = System.currentTimeMillis()
 )
 data class AgentToolCall(val id: String, val name: String, val arguments: JSONObject) {
