@@ -15,7 +15,7 @@ class PersonalizationBuilderTest {
   preferences.shared().edit().clear().putString("ai_name","Companion").putString("preferred_name","Sir").putString("personality","Warm and precise").putBoolean("detailed_responses",true).apply()
   val config=ApiConfig().apply { systemPrompt="Keep answers grounded." }
   PersonalizationBuilder.apply(config,preferences)
-  assertTrue(config.systemPrompt.contains("You are Companion")); assertTrue(config.systemPrompt.contains("Address the user as Sir"))
+  assertTrue(config.systemPrompt!!.contains("You are Companion")); assertTrue(config.systemPrompt.contains("Address the user as Sir"))
   assertTrue(config.systemPrompt.contains("Warm and precise")); assertTrue(config.systemPrompt.contains("step-by-step")); assertTrue(config.systemPrompt.contains("Keep answers grounded."))
  }
 }
