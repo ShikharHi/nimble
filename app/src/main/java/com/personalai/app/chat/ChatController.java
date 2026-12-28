@@ -65,6 +65,11 @@ public final class ChatController implements AutoCloseable {
 
     public boolean isPreparing() { return preparing; }
     public boolean isGenerating() { return generating; }
+    public boolean isGeneratingForConversation(String conversationId) {
+        return generating && generationConversationId != null
+                && generationConversationId.equals(conversationId);
+    }
+    public String currentDraftText() { return draft.toString(); }
     public String generationConversationId() { return generationConversationId; }
 
     public boolean isGeneratingForOtherConversation(String conversationId) {
@@ -236,13 +241,15 @@ public final class ChatController implements AutoCloseable {
                 }
             });
         } catch (RuntimeException error) {
+            String message = error.getMessage() == null
+                    ? "Could not start the provider request." : error.getMessage();
+            listener.onAssistantFailed("", -1L, message);
             generating = false;
             generationConversationId = null;
             draft.setLength(0);
             listener.onStateChanged(preparing, generating);
             listener.onStatus("Request could not be started");
-            listener.onToast(error.getMessage() == null
-                    ? "Could not start the provider request." : error.getMessage());
+            listener.onToast(message);
         }
     }
 
