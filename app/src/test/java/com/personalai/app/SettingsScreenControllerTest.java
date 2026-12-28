@@ -34,13 +34,16 @@ public final class SettingsScreenControllerTest {
         View screen = controller.show();
         EditText preferredName = findField(screen, "How the assistant should address you");
         preferredName.setText("Sir");
-        findSwitch(screen, "Light appearance").setChecked(true);
+        Switch appearance = findSwitch(screen, "Light appearance");
+        assertTrue(appearance != null);
+        appearance.setChecked(true);
+        assertTrue(appearance.isChecked());
         findText(screen, "Save changes").performClick();
 
-        assertEquals("Sir", preferences.getString("preferred_name", ""));
-        assertTrue(preferences.getBoolean("light_theme", false));
         assertTrue(listener.saved);
         assertTrue(listener.themeChanged);
+        assertEquals("Sir", preferences.getString("preferred_name", ""));
+        assertTrue(preferences.getBoolean("light_theme", false));
     }
 
 
