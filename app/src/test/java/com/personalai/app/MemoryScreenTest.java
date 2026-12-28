@@ -65,7 +65,7 @@ public final class MemoryScreenTest {
                 });
         return new MemoryScreen(activity, 0xff212121, 0xff2a2a2a, 0xff303030,
                 0xff424242, 0xffeeeeee, 0xffaaaaaa, 0xffeeeeee, 0xffdd8888,
-                true, true, false, false, "Memory is ready.", list, listener);
+                true, true, false, false, "Memory is ready.", "All", list, listener);
     }
 
     private TextView findText(View view, String value) {
