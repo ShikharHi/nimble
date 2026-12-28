@@ -14,6 +14,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
@@ -117,7 +118,7 @@ class ComposeMainActivity : ComponentActivity() {
     private var clearMemoryConfirm by mutableStateOf(false)
     private var semanticSuggestionOpen by mutableStateOf(false)
     private var semanticSuggestionMessage by mutableStateOf("")
-    private var isDestroyed = false
+    private var hasBeenDestroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -133,7 +134,7 @@ class ComposeMainActivity : ComponentActivity() {
             object : MemoryBackupController.Listener {
                 override fun onMessage(message: String) = toast(message)
                 override fun onImportCompleted(count: Int) {
-                    memoryRevision++
+                    refreshMemoryState()
                 }
             }
         )
@@ -145,7 +146,7 @@ class ComposeMainActivity : ComponentActivity() {
             db, OpenAiClient(), embeddingEngine, preferences, background,
             { action -> runOnUiThread(action) },
             object : ChatController.Listener {
-                override fun isConversationVisible(id: String): Boolean = !isDestroyed && id == conversationId
+                override fun isConversationVisible(id: String): Boolean = !hasBeenDestroyed && id == conversationId
                 override fun onStateChanged(preparing: Boolean, generating: Boolean) {
                     isPreparing = preparing
                     isGenerating = generating
@@ -592,7 +593,7 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        isDestroyed = true
+        hasBeenDestroyed = true
         if (::chatController.isInitialized) chatController.close()
         background.shutdownNow()
         if (::embeddingEngine.isInitialized) embeddingEngine.close()
