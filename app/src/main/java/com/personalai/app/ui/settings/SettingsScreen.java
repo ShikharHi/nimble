@@ -164,6 +164,7 @@ public final class SettingsScreen {
         copy.addView(detail, detailParams);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         Switch toggle = new Switch(activity);
+        toggle.setContentDescription(title);
         toggle.setChecked(checked);
         toggle.setButtonTintList(android.content.res.ColorStateList.valueOf(accentColor));
         toggle.setThumbTintList(android.content.res.ColorStateList.valueOf(accentColor));
