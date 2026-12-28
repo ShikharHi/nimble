@@ -18,10 +18,11 @@ public final class SettingsScreenController {
     private final AppPreferences preferences;
     private final int background, surface, surfaceHigh, border, textColor, mutedColor, accentColor;
     private final Listener listener;
+    private final String providerSummary;
 
     public SettingsScreenController(Activity activity, AppPreferences preferences,
                                     int background, int surface, int surfaceHigh, int border,
-                                    int textColor, int mutedColor, int accentColor, Listener listener) {
+                                    int textColor, int mutedColor, int accentColor, String providerSummary, Listener listener) {
         this.activity = activity;
         this.preferences = preferences;
         this.background = background;
@@ -31,6 +32,7 @@ public final class SettingsScreenController {
         this.textColor = textColor;
         this.mutedColor = mutedColor;
         this.accentColor = accentColor;
+        this.providerSummary = providerSummary;
         this.listener = listener;
     }
 
@@ -45,8 +47,7 @@ public final class SettingsScreenController {
 
         SettingsScreen screen = new SettingsScreen(activity, background, surface, surfaceHigh,
                 border, textColor, mutedColor, accentColor, values,
-                preferences.getString("active_provider", "").isEmpty()
-                        ? "No model connected" : "Manage your configured provider",
+                providerSummary,
                 new SettingsScreen.Listener() {
                     @Override public void onBack() { listener.onBack(); }
                     @Override public void onOpenProviders() { listener.onOpenProviders(); }
