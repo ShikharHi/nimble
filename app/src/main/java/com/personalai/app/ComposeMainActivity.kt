@@ -1,0 +1,732 @@
+package com.personalai.app
+
+import android.os.Bundle
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
+import android.content.Intent
+import android.widget.Toast
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.text.selection.SelectionContainer
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Archive
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.ChatBubbleOutline
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.History
+import androidx.compose.material.icons.filled.LightMode
+import androidx.compose.material.icons.filled.DarkMode
+import androidx.compose.material.icons.filled.Memory
+import androidx.compose.material.icons.filled.Menu
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material.icons.filled.PushPin
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Send
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Stop
+import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.core.view.WindowCompat
+import com.personalai.app.chat.ChatController
+import com.personalai.app.core.PersonalizationBuilder
+import com.personalai.app.data.preferences.AppPreferences
+import com.personalai.app.data.repositories.ProviderRepository
+import com.personalai.app.memory.MemoryBackupController
+import com.personalai.app.memory.MemoryManager
+import java.util.UUID
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import org.json.JSONArray
+import org.json.JSONObject
+
+internal enum class AppPage { Chat, Conversations, Memory, Providers, Settings }
+internal data class UiMessage(val id: Long, val role: String, val content: String)
+internal data class ProviderDraft(
+    val id: String,
+    val name: String,
+    val baseUrl: String,
+    val model: String,
+    val token: String,
+    val systemPrompt: String,
+    val headers: String,
+    val temperature: String = "0.7",
+    val maxTokens: String = "1200",
+    val timeoutSeconds: String = "90",
+    val contextWindow: String = "8192",
+    val streaming: Boolean = true,
+    val isNew: Boolean = false
+)
+
+class ComposeMainActivity : ComponentActivity() {
+    private lateinit var db: AppDb
+    private lateinit var preferences: AppPreferences
+    private lateinit var providerRepository: ProviderRepository
+    private lateinit var embeddingEngine: LocalEmbeddingEngine
+    private lateinit var memoryManager: MemoryManager
+    private lateinit var memoryBackup: MemoryBackupController
+    private lateinit var chatController: ChatController
+    private val background: ExecutorService = Executors.newFixedThreadPool(3)
+
+    private var page by mutableStateOf(AppPage.Chat)
+    private var conversationId by mutableStateOf("")
+    private var pendingSearchMessageId by mutableLongStateOf(-1L)
+    private var scrollTargetMessageId by mutableLongStateOf(-1L)
+    private var conversationTitle by mutableStateOf("New conversation")
+    private var messages = mutableStateListOf<UiMessage>()
+    private var chats by mutableStateOf(emptyList<AppDb.Conversation>())
+    private var providerConfigs by mutableStateOf(emptyList<ApiConfig>())
+    private var activeProviderId by mutableStateOf("")
+    private var memoryItems by mutableStateOf(emptyList<AppDb.Memory>())
+    private var memoryRecallEnabled by mutableStateOf(true)
+    private var automaticMemoryEnabled by mutableStateOf(true)
+    private var semanticMemoryEnabled by mutableStateOf(false)
+    private var embeddingModelInstalled by mutableStateOf(false)
+    private var lightTheme by mutableStateOf(false)
+    private var drawerOpen by mutableStateOf(false)
+    private var isPreparing by mutableStateOf(false)
+    private var isPreparingForVisibleConversation by mutableStateOf(false)
+    private var isGenerating by mutableStateOf(false)
+    private var isStreaming by mutableStateOf(false)
+    private var streamText by mutableStateOf("")
+    private var statusText by mutableStateOf("")
+    private var inlineError by mutableStateOf("")
+    private var memoryStatus by mutableStateOf("Your personal context is stored on this device.")
+    private var modelDownloadProgress by mutableIntStateOf(-1)
+    private var providerDraft by mutableStateOf<ProviderDraft?>(null)
+    private var providerToDelete by mutableStateOf<ApiConfig?>(null)
+    private var memoryEditorOpen by mutableStateOf(false)
+    private var memoryToEdit by mutableStateOf<AppDb.Memory?>(null)
+    private var clearMemoryConfirm by mutableStateOf(false)
+    private var semanticSuggestionOpen by mutableStateOf(false)
+    private var semanticSuggestionMessage by mutableStateOf("")
+    private var hasBeenDestroyed = false
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        WindowCompat.setDecorFitsSystemWindows(window, false)
+        preferences = AppPreferences(this)
+        lightTheme = preferences.getBoolean("light_theme", false)
+        db = AppDb(this)
+        providerRepository = ProviderRepository(db, SecretStore(this), preferences)
+        embeddingEngine = LocalEmbeddingEngine(this)
+        memoryManager = MemoryManager(this, db, embeddingEngine)
+        memoryBackup = MemoryBackupController(
+            this, db, memoryManager, background,
+            object : MemoryBackupController.Listener {
+                override fun onMessage(message: String) = toast(message)
+                override fun onImportCompleted(count: Int) {
+                    refreshMemoryState()
+                }
+            }
+        )
+        refreshProviderState()
+        refreshMemoryState()
+        val existing = db.conversations(false)
+        conversationId = existing.firstOrNull()?.id ?: db.createConversation()
+        chatController = ChatController(
+            db, OpenAiClient(), embeddingEngine, preferences, background,
+            { action -> runOnUiThread(action) },
+            object : ChatController.Listener {
+                override fun isConversationVisible(id: String): Boolean = !hasBeenDestroyed && id == conversationId
+                override fun onStateChanged(preparing: Boolean, generating: Boolean) {
+                    isPreparing = preparing
+                    isPreparingForVisibleConversation =
+                        chatController.isPreparingForConversation(conversationId)
+                    isGenerating = generating
+                }
+                override fun onStatus(status: String) { statusText = status }
+                override fun onToast(message: String) = toast(message)
+                override fun onSemanticMemorySuggestion(lastUserMessage: String) {
+                    semanticSuggestionMessage = lastUserMessage
+                    semanticSuggestionOpen = true
+                }
+                override fun onAssistantStarted() {
+                    isPreparingForVisibleConversation = false
+                    inlineError = ""
+                    streamText = ""
+                    isStreaming = true
+                }
+                override fun onAssistantText(fullText: String) { streamText = fullText }
+                override fun onAssistantCompleted(content: String, messageId: Long) {
+                    isStreaming = false
+                    streamText = ""
+                    refreshMessages()
+                    refreshChats()
+                }
+                override fun onAssistantEmpty() {
+                    isStreaming = false
+                    streamText = ""
+                    inlineError = "The provider returned an empty response."
+                }
+                override fun onAssistantFailed(partialContent: String, messageId: Long, error: String) {
+                    isStreaming = false
+                    streamText = ""
+                    refreshMessages()
+                    inlineError = if (partialContent.isBlank()) "Request failed: " + error else ""
+                }
+                override fun onScrollToBottom() { /* LazyColumn follows the latest item. */ }
+                override fun onQueueMemoryExtraction(config: ApiConfig, targetConversation: String) {
+                    memoryManager.scheduleExtraction(config, targetConversation)
+                    if (memoryManager.isAutomaticSaveEnabled()) memoryStatus = "Memory update queued in the background."
+                }
+                override fun onTitleRefresh() {
+                    refreshChats()
+                    conversationTitle = db.conversationTitle(conversationId)
+                }
+            }
+        )
+        refreshChats()
+        refreshMessages()
+        setContent {
+            PersonalAiComposeTheme(lightTheme = lightTheme) {
+                PersonalAiApp(
+                    page = page,
+                    title = pageTitle(),
+                    modelSummary = activeProviderSummary(),
+                    chats = chats,
+                    providers = providerConfigs,
+                    activeProviderId = activeProviderId,
+                    memoryItems = memoryItems,
+                    memoryRecallEnabled = memoryRecallEnabled,
+                    automaticMemoryEnabled = automaticMemoryEnabled,
+                    semanticMemoryEnabled = semanticMemoryEnabled,
+                    embeddingModelInstalled = embeddingModelInstalled,
+                    memoryStatus = memoryStatus,
+                    modelDownloadProgress = modelDownloadProgress,
+                    conversationId = conversationId,
+                    scrollTargetMessageId = scrollTargetMessageId,
+                    onSearchTargetConsumed = { scrollTargetMessageId = -1L },
+                    messages = messages,
+                    isPreparing = isPreparing,
+                    isPreparingForVisibleConversation = isPreparingForVisibleConversation,
+                    isGenerating = isGenerating,
+                    isStreaming = isStreaming,
+                    streamText = streamText,
+                    statusText = statusText,
+                    inlineError = inlineError,
+                    drawerOpen = drawerOpen,
+                    lightTheme = lightTheme,
+                    onDrawerChange = { drawerOpen = it },
+                    onPageChange = { page = it; drawerOpen = false; refreshChats(); if (it == AppPage.Providers) refreshProviderState(); if (it == AppPage.Memory) { refreshMemoryState(); refreshMemoryStatus() } },
+                    onNewChat = { createNewChat() },
+                    onOpenConversation = { openConversation(it) },
+                    onSend = { sendMessage(it) },
+                    onStop = { stopGeneration() },
+                    onCopyMessage = { copyMessage(it) },
+                    onRegenerateMessage = { regenerateAssistant(it) },
+                    onEditMessage = { messageId, edited -> editUserMessage(messageId, edited) },
+                    onOpenProviders = { page = AppPage.Providers; drawerOpen = false; refreshProviderState() },
+                    onSaveSettings = { assistantName, preferredName, personality, detailed, light ->
+                        preferences.shared().edit()
+                            .putString("ai_name", assistantName)
+                            .putString("preferred_name", preferredName)
+                            .putString("personality", personality)
+                            .putBoolean("detailed_responses", detailed)
+                            .putBoolean("light_theme", light)
+                            .apply()
+                        lightTheme = light
+                        toast("Settings saved.")
+                    },
+                    onEditProvider = { openProviderEditor(it) },
+                    onActivateProvider = { config ->
+                        providerRepository.setActiveId(config.id)
+                        refreshProviderState()
+                        toast("Using " + config.name)
+                    },
+                    onTestProvider = { testProvider(it) },
+                    onTestProviderConfig = { testProviderConfig(it) },
+                    onDeleteProvider = { providerToDelete = it },
+                    onAddMemory = { memoryToEdit = null; memoryEditorOpen = true },
+                    onEditMemory = { memoryToEdit = it; memoryEditorOpen = true },
+                    onPinMemory = { memory -> db.toggleMemoryPin(memory.id, !memory.pinned); refreshMemoryState() },
+                    onDeleteMemory = { memory -> db.deleteMemory(memory.id); refreshMemoryState() },
+                    onMemoryRecallChange = { memoryManager.setRecallEnabled(it); refreshMemoryState() },
+                    onAutomaticSaveChange = { memoryManager.setAutomaticSaveEnabled(it); refreshMemoryState() },
+                    onSemanticChange = { enabled -> setSemanticMemory(enabled) },
+                    onInstallModel = { installEmbeddingModel() },
+                    onRemoveModel = { memoryManager.removeModel(); refreshMemoryState(); toast("Local model removed. Keyword recall remains available.") },
+                    onExportMemory = { memoryBackup.exportMemories() },
+                    onImportMemory = { memoryBackup.importMemories() },
+                    onClearMemory = { clearMemoryConfirm = true },
+                    onConversationAction = { action, item -> handleConversationAction(action, item) },
+                    onSearchResult = { result -> openConversation(result.conversationId, result.messageId) },
+                    onShareConversation = { exportConversation(it) },
+                    onSearchQuery = { query -> db.searchMessageResults(query) },
+                    onRefreshMemoryStatus = { refreshMemoryStatus() },
+                    providerDraft = providerDraft,
+                    onDismissProvider = { providerDraft = null },
+                    onSaveProvider = { saveProvider(it) },
+                    onTestProviderDraft = { testProvider(it) },
+                    providerToDelete = providerToDelete,
+                    onDismissDeleteProvider = { providerToDelete = null },
+                    onConfirmDeleteProvider = {
+                        providerToDelete?.let { providerRepository.delete(it.id) }
+                        providerToDelete = null
+                        refreshProviderState()
+                    },
+                    memoryEditorOpen = memoryEditorOpen,
+                    memoryToEdit = memoryToEdit,
+                    onDismissMemoryEditor = { memoryEditorOpen = false },
+                    onSaveMemoryEditor = { category, content -> saveMemory(category, content, "") },
+                    clearMemoryConfirm = clearMemoryConfirm,
+                    onDismissClearMemory = { clearMemoryConfirm = false },
+                    onConfirmClearMemory = {
+                        memoryManager.clearAll()
+                        clearMemoryConfirm = false
+                        refreshMemoryState()
+                        memoryStatus = "Your personal memory is empty."
+                    },
+                    semanticSuggestionOpen = semanticSuggestionOpen,
+                    semanticSuggestionMessage = semanticSuggestionMessage,
+                    onDismissSemanticSuggestion = { semanticSuggestionOpen = false; chatController.dismissSemanticMemorySuggestion() },
+                    onAcceptSemanticSuggestion = { semanticSuggestionOpen = false; installEmbeddingModel() }
+                )
+            }
+        }
+        refreshMemoryStatus()
+    }
+
+    private fun pageTitle(): String = when (page) {
+        AppPage.Chat -> preferences.getString("ai_name", "Personal AI")
+        AppPage.Conversations -> "Your conversations"
+        AppPage.Memory -> "Memory"
+        AppPage.Providers -> "Model providers"
+        AppPage.Settings -> "Settings"
+    }
+
+    private fun activeProviderSummary(): String {
+        val id = providerRepository.activeId()
+        val active = providerRepository.all().firstOrNull { it.id == id }
+        return if (active == null) "No model connected" else active.name + " · " + (active.model ?: "")
+    }
+
+    private fun refreshProviderState() {
+        if (!::providerRepository.isInitialized) return
+        providerConfigs = providerRepository.all()
+        activeProviderId = providerRepository.activeId()
+    }
+
+    private fun refreshMemoryState() {
+        if (!::db.isInitialized || !::memoryManager.isInitialized) return
+        memoryItems = db.memories(null)
+        memoryRecallEnabled = preferences.getBoolean("memory_enabled", true)
+        automaticMemoryEnabled = memoryManager.isAutomaticSaveEnabled()
+        semanticMemoryEnabled = memoryManager.isSemanticRetrievalEnabled()
+        embeddingModelInstalled = memoryManager.isModelInstalled()
+    }
+
+    private fun refreshChats() {
+        if (!::db.isInitialized) return
+        chats = db.conversations(true)
+        conversationTitle = db.conversationTitle(conversationId).ifBlank { "New conversation" }
+    }
+
+    private fun refreshMessages() {
+        if (!::db.isInitialized || conversationId.isBlank()) return
+        messages.clear()
+        val rows = if (pendingSearchMessageId > 0L) {
+            db.messagesAroundMessage(conversationId, pendingSearchMessageId, 18, 18)
+        } else {
+            db.messages(conversationId, 100)
+        }
+        rows.forEach { message -> messages.add(UiMessage(message.id, message.role, message.content)) }
+        if (pendingSearchMessageId > 0L) scrollTargetMessageId = pendingSearchMessageId
+        pendingSearchMessageId = -1L
+        refreshChats()
+    }
+
+    private fun createNewChat() {
+        if (chatController.isGenerating || chatController.isPreparing) {
+            toast("Finish the current response before starting a new chat.")
+            drawerOpen = false
+            return
+        }
+        conversationId = db.createConversation()
+        page = AppPage.Chat
+        inlineError = ""
+        streamText = ""
+        refreshMessages()
+        drawerOpen = false
+    }
+
+    private fun openConversation(id: String, messageId: Long = -1L) {
+        conversationId = id
+        pendingSearchMessageId = messageId
+        if (messageId <= 0L) scrollTargetMessageId = -1L
+        page = AppPage.Chat
+        inlineError = ""
+        isPreparing = chatController.isPreparing
+        isPreparingForVisibleConversation = chatController.isPreparingForConversation(id)
+        isGenerating = chatController.isGenerating
+        isStreaming = chatController.isGeneratingForConversation(id)
+        streamText = if (isStreaming) chatController.currentDraftText() else ""
+        statusText = if (isStreaming) "Thinking…" else ""
+        refreshMessages()
+        drawerOpen = false
+    }
+
+    private fun sendMessage(raw: String): Boolean {
+        val value = raw.trim()
+        if (value.isEmpty()) return false
+        if (chatController.isPreparing || chatController.isGenerating) {
+            toast("Wait for the current response to finish.")
+            return false
+        }
+        val config = try {
+            providerRepository.activeConfig()
+        } catch (error: Exception) {
+            toast("Could not read the saved provider token. Check your provider settings.")
+            return false
+        }
+        if (config == null || config.baseUrl.isNullOrBlank() ||
+            config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
+            toast("Connect a model provider before sending a message.")
+            page = AppPage.Providers
+            return false
+        }
+        try {
+            PersonalizationBuilder.apply(config, preferences)
+        } catch (error: Exception) {
+            toast("Could not prepare your assistant settings: " + (error.message ?: "unknown error"))
+            return false
+        }
+        db.addMessage(conversationId, "user", value)
+        refreshMessages()
+        inlineError = ""
+        try {
+            chatController.generate(config, conversationId)
+        } catch (error: Exception) {
+            inlineError = "Could not start the request: " + (error.message ?: "unknown error")
+            toast(inlineError)
+        }
+        return true
+    }
+
+    private fun stopGeneration() {
+        chatController.stop()
+        refreshMessages()
+    }
+
+    private fun copyMessage(content: String) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager
+        if (clipboard != null) {
+            clipboard.setPrimaryClip(ClipData.newPlainText("Message", content))
+            toast("Copied to clipboard")
+        }
+    }
+
+    private fun regenerateAssistant(messageId: Long) {
+        if (chatController.isGenerating || chatController.isPreparing) {
+            toast("Stop the current response first.")
+            return
+        }
+        if (!db.removeAssistantMessageAndFollowing(conversationId, messageId)) {
+            toast("That response is no longer available to regenerate.")
+            return
+        }
+        val remaining = db.messages(conversationId, 1)
+        if (remaining.isEmpty() || remaining.first().role != "user") {
+            toast("There is no user message before that response.")
+            refreshMessages()
+            return
+        }
+        refreshMessages()
+        requestAssistantTurn(conversationId)
+    }
+
+    private fun editUserMessage(messageId: Long, updatedText: String) {
+        if (chatController.isGenerating || chatController.isPreparing) {
+            toast("Wait for the current response to finish before editing.")
+            return
+        }
+        val updated = updatedText.trim()
+        if (updated.isEmpty()) {
+            toast("Message cannot be empty.")
+            return
+        }
+        if (!db.editUserMessageAndDeleteFollowing(conversationId, messageId, updated)) {
+            toast("That message is no longer available to edit.")
+            return
+        }
+        refreshMessages()
+        requestAssistantTurn(conversationId)
+    }
+
+    private fun requestAssistantTurn(targetConversationId: String) {
+        val config = try {
+            providerRepository.activeConfig()
+        } catch (_: Exception) {
+            null
+        }
+        if (config == null || config.baseUrl.isNullOrBlank() ||
+            config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
+            toast("Choose a provider with a valid endpoint, model, and API token.")
+            page = AppPage.Providers
+            refreshProviderState()
+            return
+        }
+        try {
+            PersonalizationBuilder.apply(config, preferences)
+            chatController.generate(config, targetConversationId)
+        } catch (error: Exception) {
+            inlineError = "Could not start the request: " + (error.message ?: "unknown error")
+            toast(inlineError)
+        }
+    }
+
+
+    private fun openProviderEditor(config: ApiConfig?) {
+        if (config == null) {
+            providerDraft = ProviderDraft(UUID.randomUUID().toString(), "My provider", "", "", "", "", "", isNew = true)
+            return
+        }
+        val token = try { providerRepository.readToken(config.id) } catch (error: Exception) {
+            toast("Could not read the saved token.")
+            return
+        }
+        providerDraft = ProviderDraft(
+            config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "",
+            token ?: "", config.systemPrompt ?: "", config.headers ?: "",
+            config.temperature.toString(), config.maxTokens.toString(), config.timeoutSeconds.toString(),
+            config.contextWindow.toString(), config.streaming
+        )
+    }
+
+    private fun saveProvider(draft: ProviderDraft) {
+        if (draft.name.isBlank() || draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
+            toast("Name, API URL, model ID, and token are required.")
+            return
+        }
+        val config = ApiConfig().apply {
+            id = draft.id
+            name = draft.name.trim()
+            baseUrl = draft.baseUrl.trim()
+            model = draft.model.trim()
+            token = draft.token
+            systemPrompt = draft.systemPrompt
+            headers = draft.headers
+            temperature = draft.temperature.toDoubleOrNull() ?: 0.7
+            maxTokens = (draft.maxTokens.toIntOrNull() ?: 1200).coerceIn(1, 32768)
+            timeoutSeconds = (draft.timeoutSeconds.toIntOrNull() ?: 90).coerceIn(5, 300)
+            contextWindow = (draft.contextWindow.toIntOrNull() ?: 8192).coerceIn(512, 200000)
+            streaming = draft.streaming
+        }
+        try {
+            providerRepository.save(config)
+            if (providerRepository.activeId().isBlank() || draft.isNew || providerRepository.activeId() == config.id) {
+                providerRepository.setActiveId(config.id)
+            }
+            providerDraft = null
+            refreshProviderState()
+            toast("Provider saved securely.")
+        } catch (error: Exception) {
+            toast("Could not save provider: " + (error.message ?: "unknown error"))
+        }
+    }
+
+    private fun testProviderConfig(config: ApiConfig) {
+        val token = try { providerRepository.readToken(config.id) } catch (_: Exception) { "" }
+        testProvider(ProviderDraft(config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
+    }
+
+    private fun testProvider(draft: ProviderDraft) {
+        if (draft.baseUrl.isBlank() || draft.model.isBlank() || draft.token.isBlank()) {
+            toast("Enter the API URL, model ID, and token first.")
+            return
+        }
+        val config = ApiConfig().apply {
+            id = draft.id; name = draft.name; baseUrl = draft.baseUrl; model = draft.model
+            token = draft.token; systemPrompt = draft.systemPrompt; headers = draft.headers
+            timeoutSeconds = (draft.timeoutSeconds.toIntOrNull() ?: 90).coerceIn(5, 300)
+            contextWindow = (draft.contextWindow.toIntOrNull() ?: 8192).coerceIn(512, 200000)
+            streaming = false
+        }
+        toast("Testing provider connection…")
+        background.execute {
+            try {
+                val body = JSONArray().put(JSONObject().put("role", "user").put("content", "Reply with OK."))
+                OpenAiClient().complete(config, body)
+                runOnUiThread { if (!isDestroyed) toast("Provider connection successful.") }
+            } catch (error: Exception) {
+                runOnUiThread { if (!isDestroyed) toast("Connection failed: " + (error.message ?: "unknown error")) }
+            }
+        }
+    }
+
+    private fun saveMemory(category: String, content: String, source: String) {
+        if (content.isBlank()) {
+            toast("Memory cannot be empty.")
+            return
+        }
+        val existing = memoryToEdit
+        if (existing == null) {
+            val saved = db.saveMemory(category, content, source)
+            if (!saved) {
+                toast("That memory is already saved.")
+                return
+            }
+            memoryManager.queueEmbedding(background, db.findMemoryId(content.trim(), source), content.trim())
+        } else {
+            db.updateMemory(existing.id, category, content)
+            memoryManager.queueEmbedding(background, existing.id, content)
+        }
+        memoryEditorOpen = false
+        refreshMemoryState()
+        memoryToEdit = null
+        toast("Memory saved on this device.")
+    }
+
+    private fun setSemanticMemory(enabled: Boolean) {
+        if (!enabled) {
+            memoryManager.setSemanticRetrievalEnabled(false)
+            refreshMemoryState()
+            return
+        }
+        if (!memoryManager.isModelInstalled()) {
+            toast("Download the local embedding model to enable semantic memory.")
+            installEmbeddingModel()
+            return
+        }
+        memoryManager.setSemanticRetrievalEnabled(true)
+        refreshMemoryState()
+        memoryManager.indexExistingAsync(background) { count ->
+            runOnUiThread {
+                memoryStatus = "Semantic memory ready"
+                toast("Indexed " + count + " saved memories.")
+            }
+        }
+    }
+
+    private fun installEmbeddingModel() {
+        modelDownloadProgress = 0
+        memoryStatus = "Preparing local embedding model…"
+        memoryManager.downloadAndIndex(background, object : MemoryManager.ModelListener {
+            override fun onProgress(percent: Int) {
+                runOnUiThread { if (!isDestroyed) { modelDownloadProgress = percent; memoryStatus = "Downloading local model · " + percent + "%" } }
+            }
+            override fun onInstalled() {
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    memoryStatus = "Model installed · indexing saved memories…"
+                    refreshMemoryState()
+                }
+            }
+            override fun onIndexed(count: Int) {
+                runOnUiThread {
+                    if (isDestroyed) return@runOnUiThread
+                    modelDownloadProgress = -1
+                    memoryStatus = "Semantic memory ready"
+                    refreshMemoryState()
+                    toast("Indexed " + count + " saved memories.")
+                }
+            }
+            override fun onError(message: String) {
+                runOnUiThread {
+                    modelDownloadProgress = -1
+                    memoryStatus = "Model installation failed"
+                    toast(message)
+                }
+            }
+        })
+    }
+
+    private fun refreshMemoryStatus() {
+        memoryManager.refreshWorkStatus(background) { status ->
+            runOnUiThread { if (!isDestroyed) memoryStatus = status }
+        }
+    }
+
+
+    private fun exportConversation(item: AppDb.Conversation) {
+        val conversationName = item.title?.takeIf { it.isNotBlank() } ?: "Conversation"
+        val assistantName = preferences.getString("ai_name", "Personal AI")
+        val markdown = buildString {
+            append("# ").append(conversationName).append("\n\n")
+            db.messages(item.id, 5000).forEach { message ->
+                append("## ")
+                    .append(if (message.role == "user") "You" else assistantName)
+                    .append("\n\n")
+                    .append(message.content)
+                    .append("\n\n")
+            }
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/markdown"
+            putExtra(Intent.EXTRA_SUBJECT, conversationName)
+            putExtra(Intent.EXTRA_TEXT, markdown)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Export conversation"))
+    }
+
+    private fun handleConversationAction(action: String, item: AppDb.Conversation) {
+        when (action) {
+            "pin" -> db.togglePin(item.id, !item.pinned)
+            "archive" -> {
+                db.archive(item.id)
+                if (item.id == conversationId) createReplacementChat()
+            }
+            "unarchive" -> db.unarchive(item.id)
+            "delete" -> {
+                db.deleteConversation(item.id)
+                if (item.id == conversationId) createReplacementChat()
+            }
+            else -> if (action.startsWith("rename:")) db.rename(item.id, action.removePrefix("rename:"))
+        }
+        refreshChats()
+    }
+
+    private fun createReplacementChat() {
+        chatController.cancelForConversation(conversationId)
+        conversationId = db.createConversation()
+        page = AppPage.Chat
+        refreshMessages()
+    }
+
+    private fun toast(message: String) {
+        if (!isDestroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show()
+    }
+
+    override fun onActivityResult(requestCode: Int, resultCode: Int, data: android.content.Intent?) {
+        super.onActivityResult(requestCode, resultCode, data)
+        memoryBackup.onActivityResult(requestCode, resultCode, data)
+    }
+
+    override fun onDestroy() {
+        hasBeenDestroyed = true
+        if (::chatController.isInitialized) chatController.close()
+        background.shutdownNow()
+        if (::embeddingEngine.isInitialized) embeddingEngine.close()
+        if (::db.isInitialized) db.close()
+        super.onDestroy()
+    }
+}
+
