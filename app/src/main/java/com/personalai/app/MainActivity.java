@@ -10,7 +10,6 @@ import android.graphics.Color;
 import android.graphics.Typeface;
 import android.graphics.drawable.GradientDrawable;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.Button;
@@ -20,16 +19,11 @@ import android.widget.ScrollView;
 import android.widget.TextView;
 import android.widget.Toast;
 
-import androidx.work.BackoffPolicy;
 import androidx.work.Data;
-import androidx.work.ExistingWorkPolicy;
-import androidx.work.OneTimeWorkRequest;
-import androidx.work.WorkManager;
 import androidx.core.graphics.Insets;
 import androidx.core.view.ViewCompat;
 import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
-import androidx.work.WorkInfo;
 
 import com.personalai.app.data.preferences.AppPreferences;
 import com.personalai.app.data.repositories.ProviderRepository;
@@ -42,7 +36,6 @@ import com.personalai.app.core.PersonalizationBuilder;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationScreenController;
 import com.personalai.app.ui.settings.SettingsScreenController;
-import com.personalai.app.ui.memory.MemoryListView;
 import com.personalai.app.ui.memory.MemoryScreen;
 import com.personalai.app.ui.memory.MemoryScreenController;
 import com.personalai.app.ui.chat.ChatScreen;
@@ -58,11 +51,7 @@ import io.noties.markwon.syntax.Prism4jThemeDefault;
 import io.noties.prism4j.Prism4j;
 
 
-import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
-import java.util.UUID;
-import java.util.concurrent.TimeUnit;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
