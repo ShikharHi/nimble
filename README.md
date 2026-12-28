@@ -47,15 +47,19 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 
 ## Architecture
 
-- `MainActivity`: Android UI, chat interaction, settings, and background task orchestration.
-- `ui.providers.ProviderEditor`: responsive provider form, inline validation, and save/test actions; persistence and encrypted token handling remain in the activity/data layer.
+- `MainActivity`: app coordinator for chat state, lifecycle, generation, and background task orchestration.
+- `core.ThemeManager`: shared light/dark palette and Android system-bar styling.
+- `ui.navigation.NavigationDrawer`: compact mobile drawer and navigation callbacks.
+- `ui.conversations.ConversationsScreen`: searchable conversation list, pinned/archived filters, and row actions.
+- `ui.providers.ProvidersScreen` and `ProviderEditor`: provider selection/list presentation and responsive provider configuration.
+- `ui.settings.SettingsScreen`: preference editor with host-owned persistence.
+- `ui.memory.MemoryListView`: searchable/category-filtered memory presentation and host callbacks.
+- `ui.components.AppButton`, `AppTextField`, and `LineIconDrawable`: reusable compact controls and vector-style line icons.
 - `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and status/error parsing.
 - `ChatRequestBuilder`, `ContextBuilder`, `TokenEstimator`, `SseParser`: request construction, context budgeting, and stream parsing.
-- `AppDb`: SQLite repositories/schema for conversation metadata, messages, memories, provider profiles, and stored memory vectors.
+- `AppDb`: SQLite schema and persistence for conversation metadata, messages, memories, provider profiles, and stored memory vectors.
 - `SecretStore`: per-provider token encryption through Android Keystore AES/GCM.
-- `MemoryDeduplicator`: conservative duplicate suppression for extracted facts.
-- `MemoryExtractionWorker`: durable, retryable extraction of long-term facts and episodic summaries.
-- `LocalEmbeddingEngine`: on-demand MiniLM model download, checksum verification, WordPiece tokenization, and local ONNX inference.
+- `MemoryDeduplicator`, `MemoryExtractionWorker`, and `LocalEmbeddingEngine`: local memory processing, durable extraction, optional model download, checksum verification, and ONNX inference.
 - Markwon + Prism4j: native Markdown, tables, and code syntax highlighting.
 
 See [docs/architecture.md](docs/architecture.md), [docs/database.md](docs/database.md), [docs/third-party-models.md](docs/third-party-models.md), and [docs/implementation-status.md](docs/implementation-status.md) for the remaining release gaps.
