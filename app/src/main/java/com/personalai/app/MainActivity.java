@@ -852,6 +852,7 @@ public final class MainActivity extends Activity {
         row.setFocusable(true);
 
         TextView title = text(label, 14, TEXT, primary);
+        title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         android.graphics.drawable.Drawable graphic = new LineIconDrawable(icon, primary ? ACCENT : MUTED);
         int iconSize = dp(20);
         graphic.setBounds(0, 0, iconSize, iconSize);
