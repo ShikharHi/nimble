@@ -121,7 +121,7 @@ public final class ProvidersScreen {
             actions.addView(action("Edit", () -> listener.onEditProvider(config)),
                     new LinearLayout.LayoutParams(-2, dp(44)));
             actions.addView(action("More", () -> listener.onMore(config)),
-                    new LinearLayout.LayoutParams(-2, dp(38)));
+                    new LinearLayout.LayoutParams(-2, dp(44)));
             item.addView(actions, actionsParams);
             list.addView(item);
             View divider = new View(activity);
