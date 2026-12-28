@@ -45,6 +45,15 @@ public final class NavigationDrawer {
     private FrameLayout overlay;
     private boolean closed;
 
+    /** Backward-compatible constructor for existing callers without provider status. */
+    public NavigationDrawer(Activity activity, int background, int surface, int surfaceHigh,
+                            int border, int textColor, int mutedColor, int accentColor,
+                            List<AppDb.Conversation> conversations, String activeConversationId,
+                            Listener listener) {
+        this(activity, background, surface, surfaceHigh, border, textColor, mutedColor, accentColor,
+                conversations, activeConversationId, "No model connected · Open settings", listener);
+    }
+
     public NavigationDrawer(Activity activity, int background, int surface, int surfaceHigh,
                             int border, int textColor, int mutedColor, int accentColor,
                             List<AppDb.Conversation> conversations, String activeConversationId,
