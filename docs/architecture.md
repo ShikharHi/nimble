@@ -1,10 +1,12 @@
 # Architecture and privacy
 
+## Architecture boundaries
+
+`MainActivity` is the lifecycle and navigation host. Chat request preparation and generation live in `chat.ChatController`; UI rendering is handled by `ui.chat.ChatScreen` and `MessageAdapter`. Conversation search/actions, provider editing/testing, settings persistence, and memory interactions are owned by their respective screen controllers.
+
+`AppPreferences` intentionally retains the legacy `MainActivity` SharedPreferences file and existing preference keys. `ProviderRepository` uses the existing `AppDb` provider records and `SecretStore` Android Keystore encryption. `MemoryManager` delegates durable extraction to WorkManager and keeps embeddings optional. `MemoryBackupManager` uses a versioned bounded JSON format that excludes embeddings.
+
 ## Chat request flow
-
-`MainActivity` coordinates chat state, lifecycle, and asynchronous work. Screen presentation is separated into `ui.chat.ChatScreen` and `ui.chat.MessageAdapter`, `ui.navigation.NavigationDrawer`, `ui.conversations.ConversationsScreen`, `ui.providers.ProvidersScreen`, `ui.providers.ProviderEditor`, `ui.settings.SettingsScreen`, and `ui.memory.MemoryScreen` / `MemoryListView`. These screens receive data and host callbacks rather than owning persistence. Reusable `ui.components.AppButton`, `AppTextField`, and `LineIconDrawable` provide consistent controls; `core.ThemeManager` owns the light/dark palette and system-bar styling. The provider editor is a full-screen, keyboard-resizable form with persistent Cancel/Save actions; provider profiles and encrypted credentials continue to be persisted by `AppDb` and `SecretStore`. The activity loads the active profile and recent conversation turns. When memory recall is enabled, it retrieves pinned and keyword-relevant facts. If local semantic retrieval is enabled and the MiniLM model is installed, the query is embedded off the UI thread and memory ranking combines lexical overlap with cosine similarity. `ContextBuilder` uses `TokenEstimator` to budget the configured system prompt, retrieved memories, episodic summary, recent turns, and output reserve against the selected model's configured context window.
-
-`OpenAiClient` sends the OpenAI-compatible chat-completions request and dispatches SSE chunks to the UI. The user can cancel generation. Assistant output is rendered with Markwon, including tables and Prism4j code highlighting.
 
 ## Persistent memory
 
