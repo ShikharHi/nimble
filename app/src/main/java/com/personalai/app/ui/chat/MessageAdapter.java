@@ -70,6 +70,8 @@ public final class MessageAdapter {
         }
     }
 
+    public View rowForMessage(long messageId) { return rowsByMessageId.get(messageId); }
+
     public TextView addMessageBubble(String role, String content, long timestamp, boolean ignored) {
         boolean userMessage = "user".equals(role);
         LinearLayout row = new LinearLayout(activity);
