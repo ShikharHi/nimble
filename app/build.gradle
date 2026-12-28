@@ -83,6 +83,8 @@ dependencies {
     implementation 'androidx.compose.material:material-icons-extended'
     implementation 'androidx.lifecycle:lifecycle-runtime-compose:2.8.7'
     debugImplementation 'androidx.compose.ui:ui-tooling'
+    debugImplementation 'androidx.compose.ui:ui-test-manifest'
+    testImplementation 'androidx.compose.ui:ui-test-junit4'
     implementation 'com.microsoft.onnxruntime:onnxruntime-android:1.32.0'
     implementation 'androidx.work:work-runtime:2.10.0'
     implementation 'io.noties.markwon:core:4.6.2'
