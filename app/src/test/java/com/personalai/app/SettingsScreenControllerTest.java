@@ -5,6 +5,7 @@ import android.view.View;
 import android.view.ViewGroup;
 import android.widget.EditText;
 import android.widget.TextView;
+import android.widget.Switch;
 
 import com.personalai.app.data.preferences.AppPreferences;
 import com.personalai.app.ui.settings.SettingsScreenController;
@@ -33,13 +34,28 @@ public final class SettingsScreenControllerTest {
         View screen = controller.show();
         EditText preferredName = findField(screen, "How the assistant should address you");
         preferredName.setText("Sir");
-        findText(screen, "Light appearance").performClick();
+        findSwitch(screen, "Light appearance").setChecked(true);
         findText(screen, "Save changes").performClick();
 
         assertEquals("Sir", preferences.getString("preferred_name", ""));
         assertTrue(preferences.getBoolean("light_theme", false));
         assertTrue(listener.saved);
         assertTrue(listener.themeChanged);
+    }
+
+
+    private Switch findSwitch(View view, String title) {
+        if (view instanceof Switch && title.equals(((Switch) view).getText().toString())) {
+            return (Switch) view;
+        }
+        if (view instanceof ViewGroup) {
+            ViewGroup group = (ViewGroup) view;
+            for (int i = 0; i < group.getChildCount(); i++) {
+                Switch result = findSwitch(group.getChildAt(i), title);
+                if (result != null) return result;
+            }
+        }
+        return null;
     }
 
     private TextView findText(View view, String text) {
