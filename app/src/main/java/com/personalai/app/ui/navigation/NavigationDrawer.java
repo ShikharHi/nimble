@@ -288,7 +288,7 @@ public final class NavigationDrawer {
     private ImageView imageIcon(String name, int color, int size) {
         ImageView view = new ImageView(activity);
         view.setImageDrawable(icon(name, color, size));
-        view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        view.setScaleType(ImageView.ScaleType.FIT_CENTER);
         view.setContentDescription(null);
         return view;
     }
