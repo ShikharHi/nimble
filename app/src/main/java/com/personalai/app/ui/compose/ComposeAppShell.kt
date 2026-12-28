@@ -57,7 +57,7 @@ internal fun PersonalAiApp(
     isPreparing: Boolean, isGenerating: Boolean, isStreaming: Boolean, streamText: String,
     statusText: String, inlineError: String, drawerOpen: Boolean, lightTheme: Boolean,
     onDrawerChange: (Boolean) -> Unit, onPageChange: (AppPage) -> Unit,
-    onNewChat: () -> Unit, onOpenConversation: (String) -> Unit, onSend: (String) -> Unit,
+    onNewChat: () -> Unit, onOpenConversation: (String) -> Unit, onSend: (String) -> Boolean,
     onStop: () -> Unit, onCopyMessage: (String) -> Unit,
     onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
     onOpenProviders: () -> Unit,
@@ -153,8 +153,12 @@ internal fun PersonalAiApp(
                 if (page == AppPage.Chat) {
                     ChatComposer(
                         value = draft, onValueChange = { draft = it },
+                        assistantName = title,
                         busy = isPreparing || isGenerating,
-                        onSend = { val text = draft.trim(); if (text.isNotEmpty()) { onSend(text); draft = "" } },
+                        onSend = {
+                            val text = draft.trim()
+                            if (text.isNotEmpty() && onSend(text)) draft = ""
+                        },
                         onStop = onStop
                     )
                 }
@@ -163,10 +167,10 @@ internal fun PersonalAiApp(
             when (page) {
                 AppPage.Chat -> ChatPage(
                     messages = messages, isStreaming = isStreaming, streamText = streamText,
-                    isPreparing = isPreparing, statusText = statusText, inlineError = inlineError,
+                    isPreparing = isPreparing, assistantName = title, statusText = statusText, inlineError = inlineError,
                     scrollTargetMessageId = scrollTargetMessageId,
                     onSearchTargetConsumed = onSearchTargetConsumed,
-                    onPrompt = onSend, onCopyMessage = onCopyMessage,
+                    onPrompt = { prompt -> onSend(prompt) }, onCopyMessage = onCopyMessage,
                     onRegenerateMessage = onRegenerateMessage, onEditMessage = onEditMessage,
                     modifier = Modifier.padding(padding)
                 )
@@ -300,7 +304,8 @@ private fun DrawerItem(label: String, icon: androidx.compose.ui.graphics.vector.
 @Composable
 internal fun ChatPage(
     messages: List<UiMessage>, isStreaming: Boolean, streamText: String,
-    isPreparing: Boolean, statusText: String, inlineError: String,
+    isPreparing: Boolean, assistantName: String = "Personal AI",
+    statusText: String, inlineError: String,
     onPrompt: (String) -> Unit, onCopyMessage: (String) -> Unit,
     onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
     scrollTargetMessageId: Long, onSearchTargetConsumed: () -> Unit,
@@ -370,12 +375,12 @@ internal fun ChatPage(
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             items(messages, key = { it.id }) { message ->
-                MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage)
+                MessageRow(message, assistantName, onCopyMessage, onRegenerateMessage, onEditMessage)
             }
             if (isStreaming) {
                 item(key = "streaming-assistant") {
                     Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text("Personal AI", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                        Text(assistantName, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                         if (streamText.isBlank()) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
@@ -409,6 +414,7 @@ internal fun ChatPage(
 @Composable
 private fun MessageRow(
     message: UiMessage,
+    assistantName: String,
     onCopy: (String) -> Unit,
     onRegenerate: (Long) -> Unit,
     onEdit: (Long, String) -> Unit
@@ -460,7 +466,7 @@ private fun MessageRow(
         )
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text("Personal AI", color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+            Text(assistantName, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             MarkdownContent(message.content)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onCopy(message.content) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
@@ -476,8 +482,8 @@ private fun MessageRow(
 
 @Composable
 private fun ChatComposer(
-    value: String, onValueChange: (String) -> Unit, busy: Boolean,
-    onSend: () -> Unit, onStop: () -> Unit
+    value: String, onValueChange: (String) -> Unit, assistantName: String,
+    busy: Boolean, onSend: () -> Unit, onStop: () -> Unit
 ) {
     Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
         Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
@@ -489,7 +495,7 @@ private fun ChatComposer(
                 Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
                     TextField(
                         value = value, onValueChange = onValueChange,
-                        placeholder = { Text("Message Personal AI…", color = MaterialTheme.colorScheme.onSurfaceVariant) },
+                        placeholder = { Text("Message $assistantName…", color = MaterialTheme.colorScheme.onSurfaceVariant) },
                         modifier = Modifier.fillMaxWidth(),
                         minLines = 1, maxLines = 5,
                         colors = TextFieldDefaults.colors(
