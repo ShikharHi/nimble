@@ -225,6 +225,7 @@ public final class MainActivity extends Activity {
     }
 
     private void buildChat() {
+        streamingAssistantView = null;
         chatScreen = new ChatScreen(this, BG, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
                 new ChatScreen.Listener() {
                     @Override public void onOpenNavigation() { showNavigationDrawer(); }
@@ -259,6 +260,10 @@ public final class MainActivity extends Activity {
     }
 
     private void sendMessage() {
+        if (chatController != null && (chatController.isGenerating() || chatController.isPreparing())) {
+            toast("Wait for the current response to finish.");
+            return;
+        }
         String text = composer.getText().toString().trim();
         if (text.isEmpty()) return;
         ApiConfig config = activeConfig();
@@ -314,6 +319,10 @@ public final class MainActivity extends Activity {
     private void refreshMessages() {
         if (messageColumn == null || conversationId == null || messageAdapter == null) return;
         messageAdapter.render(db.messages(conversationId, 160));
+        if (chatController != null && chatController.isGeneratingForConversation(conversationId)) {
+            streamingAssistantView = addMessageBubble("assistant", chatController.currentDraftText(),
+                    System.currentTimeMillis(), false);
+        }
         refreshTitle();
         scrollToBottom();
     }
