@@ -12,11 +12,11 @@ import java.util.UUID;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-final class AppDb extends SQLiteOpenHelper {
-    static final class Conversation {
-        String id, title, summary;
-        boolean pinned, archived;
-        long updatedAt;
+public final class AppDb extends SQLiteOpenHelper {
+    public static final class Conversation {
+        public String id, title, summary;
+        public boolean pinned, archived;
+        public long updatedAt;
     }
     static final class Memory {
         long id;
