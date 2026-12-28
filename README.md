@@ -47,23 +47,21 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 
 ## Architecture
 
-- `MainActivity`: app coordinator for chat state, lifecycle, generation, and background task orchestration.
-- `ui.chat.ChatScreen` and `MessageAdapter`: responsive chat layout, composer, message rendering, Markdown actions, and empty-state suggestions.
-- `core.ThemeManager`: shared light/dark palette and Android system-bar styling.
-- `ui.navigation.NavigationDrawer`: compact mobile drawer and navigation callbacks.
-- `ui.conversations.ConversationsScreen`: searchable conversation list, pinned/archived filters, and row actions.
-- `ui.providers.ProvidersScreen` and `ProviderEditor`: provider selection/list presentation and responsive provider configuration.
-- `ui.settings.SettingsScreen`: preference editor with host-owned persistence.
-- `ui.memory.MemoryScreen` and `MemoryListView`: memory controls, optional-model actions, searchable/category-filtered memory presentation, and host callbacks.
-- `ui.components.AppButton`, `AppTextField`, and `LineIconDrawable`: reusable compact controls and vector-style line icons.
-- `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and status/error parsing.
-- `ChatRequestBuilder`, `ContextBuilder`, `TokenEstimator`, `SseParser`: request construction, context budgeting, and stream parsing.
-- `AppDb`: SQLite schema and persistence for conversation metadata, messages, memories, provider profiles, and stored memory vectors.
-- `SecretStore`: per-provider token encryption through Android Keystore AES/GCM.
-- `MemoryDeduplicator`, `MemoryExtractionWorker`, and `LocalEmbeddingEngine`: local memory processing, durable extraction, optional model download, checksum verification, and ONNX inference.
+- `MainActivity`: Android Activity/lifecycle and top-level navigation only; screen and business responsibilities are delegated to controllers.
+- `chat.ChatController`: request validation, context assembly, memory recall, OpenAI-compatible streaming, cancellation, and assistant-turn persistence.
+- `ui.chat.ChatScreen` / `MessageAdapter`: chat hierarchy, composer, message rendering, Markdown actions, empty state, and message-row lookup.
+- `data.preferences.AppPreferences`: compatibility wrapper around the existing `MainActivity` SharedPreferences file; existing keys are retained.
+- `data.repositories.ProviderRepository`: provider profiles, active selection, and Android Keystore-backed API tokens.
+- `ui.providers.ProviderScreenController`: provider list, editor, connection tests, activation, and deletion.
+- `ui.conversations.ConversationScreenController`: searchable/pinned/archived conversation list, action dialogs, global message search, and Markdown export.
+- `ui.settings.SettingsScreenController` / `core.PersonalizationBuilder`: settings persistence and effective assistant system prompt.
+- `ui.memory.MemoryScreenController` / `memory.MemoryManager`: memory screen, durable extraction work, optional on-device model download, semantic indexing, and keyword fallback.
+- `memory.MemoryBackupManager`: bounded versioned JSON import/export; embeddings are never exported.
+- `core.ThemeManager`: light/dark palettes and system-bar styling.
+- `AppDb`: SQLite schema and persistence for conversations, messages, memories, provider profiles, and semantic vectors. Database version remains 3.
+- `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and provider error parsing.
+- `LocalEmbeddingEngine`: optional MiniLM download, SHA-256 verification, WordPiece tokenization, and local ONNX inference.
 - Markwon + Prism4j: native Markdown, tables, and code syntax highlighting.
-
-See [docs/architecture.md](docs/architecture.md), [docs/database.md](docs/database.md), [docs/third-party-models.md](docs/third-party-models.md), and [docs/implementation-status.md](docs/implementation-status.md) for the remaining release gaps.
 
 ## Limitations
 
