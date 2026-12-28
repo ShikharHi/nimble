@@ -1,4 +1,4 @@
-name: Publish fifth Android UI preview
+name: Publish sixth Android installation preview
 
 on:
   workflow_run:
@@ -25,61 +25,72 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           path: release-assets
 
-      - name: Identify and name both ARM APKs
+      - name: Identify APK variants and verify Android signatures
         shell: bash
         run: |
           set -euo pipefail
           mapfile -t apks < <(find release-assets -type f -name '*.apk')
-          if [ "${#apks[@]}" -ne 2 ]; then
-            echo "Expected exactly 2 APKs; found ${#apks[@]}"
-            find release-assets -type f -maxdepth 4 -print
+          if [ "${#apks[@]}" -ne 3 ]; then
+            echo "Expected 3 APKs (ARM64, ARMv7, universal); found ${#apks[@]}"
+            find release-assets -maxdepth 4 -type f -print
             exit 1
           fi
           for apk in "${apks[@]}"; do
             entries="$(unzip -Z1 "$apk")"
-            if grep -q '^lib/arm64-v8a/' <<< "$entries"; then
+            has64=0
+            has32=0
+            grep -q '^lib/arm64-v8a/' <<< "$entries" && has64=1 || true
+            grep -q '^lib/armeabi-v7a/' <<< "$entries" && has32=1 || true
+            if [ "$has64" -eq 1 ] && [ "$has32" -eq 1 ]; then
+              cp "$apk" release-assets/Personal-AI-Android-universal-debug.apk
+            elif [ "$has64" -eq 1 ]; then
               cp "$apk" release-assets/Personal-AI-Android-arm64-v8a-debug.apk
-            elif grep -q '^lib/armeabi-v7a/' <<< "$entries"; then
+            elif [ "$has32" -eq 1 ]; then
               cp "$apk" release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
             else
-              echo "Could not identify APK ABI: $apk"
+              echo "APK contains no supported ARM native libraries: $apk"
               exit 1
             fi
           done
-          test -s release-assets/Personal-AI-Android-arm64-v8a-debug.apk
-          test -s release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
+          for name in Personal-AI-Android-universal-debug.apk Personal-AI-Android-arm64-v8a-debug.apk Personal-AI-Android-armeabi-v7a-debug.apk; do
+            test -s "release-assets/$name"
+          done
+
+          build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
+          test -x "$build_tools/apksigner"
+          for apk in release-assets/Personal-AI-Android-*-debug.apk; do
+            echo "Verifying $apk"
+            "$build_tools/apksigner" verify --verbose --print-certs "$apk"
+          done
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-preview.5
+          tag_name: v0.1.0-preview.6
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Personal AI Android v0.1.0 Preview 5 — ChatGPT-style UI polish
+          name: Personal AI Android v0.1.0 Preview 6 — Installation fix
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            ## Personal AI Android — Preview 5
+            ## Personal AI Android — Preview 6
 
-            This preview refines the chat experience and settings with a flatter, cleaner ChatGPT-inspired visual hierarchy.
-
-            ### What's improved
-            - Neutral ChatGPT-inspired dark and light palettes.
-            - Refreshed chat header, first-chat state, message layout, and pinned composer.
-            - Compact copy and regenerate actions.
-            - A slide-out navigation drawer with recent chats, search, memory, providers, and settings.
-            - Flatter chat, memory, conversations, and provider lists with fewer card surfaces.
-            - Reorganized Settings with labelled fields, section headings, switch rows, and cleaner navigation.
-            - Consistent navigation and styling across Chats, Memory, Settings, and provider screens.
+            This preview adds a universal APK and validates APK signatures before publishing.
 
             ### Downloads
-            - **ARM64**: recommended for most modern Android phones.
-            - **ARMv7 (32-bit)**: for older 32-bit ARM devices.
+            - **Universal APK**: recommended; supports both ARM64 and ARMv7 phones.
+            - **ARM64 APK**: smaller download for 64-bit ARM phones.
+            - **ARMv7 APK**: for 32-bit ARM phones.
+
+            ### Validation
+            - All published APKs pass Android APK signature verification in CI.
+            - APK variants are checked for their expected native libraries before release.
+            - Android 7.0 (API 24) or newer is required.
 
             ### Notes
-            - These are installable **debug builds**, not production/Play Store-signed APKs.
-            - The optional local embedding model is downloaded by the app after user consent; it is not bundled in the APK.
-            - Android 7.0 (API 24) or newer is required.
+            - These are debug builds, not production/Play Store-signed builds.
+            - The optional local embedding model is downloaded by the app after user consent; it is not bundled.
           files: |
+            release-assets/Personal-AI-Android-universal-debug.apk
             release-assets/Personal-AI-Android-arm64-v8a-debug.apk
             release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
