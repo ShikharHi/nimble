@@ -18,6 +18,23 @@ public final class AppDb extends SQLiteOpenHelper {
         public boolean pinned, archived;
         public long updatedAt;
     }
+    public static final class SearchResult {
+        public final long messageId;
+        public final String conversationId;
+        public final String conversationTitle;
+        public final String role;
+        public final String content;
+
+        SearchResult(long messageId, String conversationId, String conversationTitle,
+                     String role, String content) {
+            this.messageId = messageId;
+            this.conversationId = conversationId;
+            this.conversationTitle = conversationTitle;
+            this.role = role;
+            this.content = content;
+        }
+    }
+
     public static final class Memory {
         public long id;
         public String category, content, sourceId;
@@ -516,11 +533,24 @@ public final class AppDb extends SQLiteOpenHelper {
     }
     public List<String> searchMessages(String query) {
         ArrayList<String> rows = new ArrayList<>();
+        for (SearchResult result : searchMessageResults(query)) {
+            rows.add(result.conversationTitle + "\\n" + result.content);
+        }
+        return rows;
+    }
+
+    public List<SearchResult> searchMessageResults(String query) {
+        ArrayList<SearchResult> rows = new ArrayList<>();
         if (query == null || query.trim().isEmpty()) return rows;
         try (Cursor c = getReadableDatabase().rawQuery(
-                "SELECT c.title,m.content FROM messages m JOIN conversations c ON c.id=m.conversation_id WHERE m.content LIKE ? ORDER BY m.id DESC LIMIT 40",
+                "SELECT m.id,m.conversation_id,c.title,m.role,m.content FROM messages m "
+                        + "JOIN conversations c ON c.id=m.conversation_id "
+                        + "WHERE m.content LIKE ? ORDER BY m.id DESC LIMIT 40",
                 new String[]{"%" + query.trim() + "%"})) {
-            while (c.moveToNext()) rows.add(c.getString(0) + "\n" + c.getString(1));
+            while (c.moveToNext()) {
+                rows.add(new SearchResult(c.getLong(0), c.getString(1), c.getString(2),
+                        c.getString(3), c.getString(4)));
+            }
         }
         return rows;
     }
