@@ -51,7 +51,7 @@ public final class NavigationDrawerTest {
 
         TextView newChat = findText((ViewGroup) activity.getWindow().getDecorView(), "New chat");
         assertNotNull(newChat);
-        newChat.performClick();
+        ((View) newChat.getParent()).performClick();
 
         assertEquals(1, listener.newChats);
         assertEquals(1, listener.closed);
