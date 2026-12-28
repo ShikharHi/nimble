@@ -22,8 +22,8 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 
-final class OpenAiClient {
-    interface Listener {
+public final class OpenAiClient {
+    public interface Listener {
         void onText(String text);
         void onComplete();
         void onError(String message);
@@ -41,7 +41,7 @@ final class OpenAiClient {
     private final Handler main = new Handler(Looper.getMainLooper());
     private final Set<Request> requests = ConcurrentHashMap.newKeySet();
 
-    void stream(ApiConfig config, JSONArray messages, Listener listener) {
+    public void stream(ApiConfig config, JSONArray messages, Listener listener) {
         Request request = new Request();
         requests.add(request);
         EXECUTOR.execute(() -> {
@@ -100,7 +100,7 @@ final class OpenAiClient {
         });
     }
 
-    String complete(ApiConfig config, JSONArray messages) throws Exception {
+    public String complete(ApiConfig config, JSONArray messages) throws Exception {
         Request request = new Request();
         requests.add(request);
         try {
@@ -130,7 +130,7 @@ final class OpenAiClient {
         }
     }
 
-    void cancel() {
+    public void cancel() {
         for (Request request : requests) request.cancel();
     }
 
