@@ -151,12 +151,14 @@ public final class ChatController implements AutoCloseable {
                     preparing = false;
                     preparingConversationId = null;
                     listener.onStateChanged(preparing, generating);
-                    if (!listener.isConversationVisible(targetConversation)) return;
                     if (error != null) {
-                        listener.onStatus("Could not prepare context");
+                        if (listener.isConversationVisible(targetConversation)) {
+                            listener.onStatus("Could not prepare context");
+                        }
                         listener.onToast("Could not prepare the request: " + error.getMessage());
                         return;
                     }
+                    // Continue the submitted turn even when the user navigates to another chat.
                     beginGeneration(config, targetConversation, preparedMessages);
                 });
             });
@@ -171,11 +173,14 @@ public final class ChatController implements AutoCloseable {
 
     public void stop() {
         if (preparing) {
+            String target = preparingConversationId;
             preparationToken++;
             preparing = false;
             preparingConversationId = null;
             listener.onStateChanged(preparing, generating);
-            listener.onStatus("Preparation stopped");
+            if (listener.isConversationVisible(target)) {
+                listener.onStatus("Preparation stopped");
+            }
         }
         if (!generating) return;
         api.cancel();
@@ -212,16 +217,18 @@ public final class ChatController implements AutoCloseable {
     }
 
     private void beginGeneration(ApiConfig config, String targetConversation, JSONArray messages) {
-        if (closed || generating || !listener.isConversationVisible(targetConversation)) return;
+        if (closed || generating) return;
         final long requestToken = ++generationToken;
         final StringBuilder responseDraft = new StringBuilder();
         generationConversationId = targetConversation;
         generating = true;
         draft.setLength(0);
         listener.onStateChanged(preparing, generating);
-        listener.onStatus("Thinking · " + config.model);
-        listener.onAssistantStarted();
-        listener.onScrollToBottom();
+        if (listener.isConversationVisible(targetConversation)) {
+            listener.onStatus("Thinking · " + config.model);
+            listener.onAssistantStarted();
+            listener.onScrollToBottom();
+        }
 
         try {
             api.stream(config, messages, new OpenAiClient.Listener() {
@@ -275,12 +282,15 @@ public final class ChatController implements AutoCloseable {
         } catch (RuntimeException error) {
             String message = error.getMessage() == null
                     ? "Could not start the provider request." : error.getMessage();
-            listener.onAssistantFailed("", -1L, message);
+            if (listener.isConversationVisible(targetConversation)) {
+                listener.onAssistantFailed("", -1L, message);
+                listener.onStatus("Request could not be started");
+            }
+            listener.onToast(message);
             generating = false;
             generationConversationId = null;
             draft.setLength(0);
             listener.onStateChanged(preparing, generating);
-            listener.onStatus("Request could not be started");
             listener.onToast(message);
         }
     }
