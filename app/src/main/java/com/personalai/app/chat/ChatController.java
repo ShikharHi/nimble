@@ -48,6 +48,8 @@ public final class ChatController implements AutoCloseable {
     private boolean generating;
     private boolean closed;
     private String generationConversationId;
+    private String preparingConversationId;
+    private long preparationToken;
     private long generationToken;
     private final StringBuilder draft = new StringBuilder();
 
@@ -99,6 +101,8 @@ public final class ChatController implements AutoCloseable {
         final boolean memoryEnabled = preferences.getBoolean("memory_enabled", true);
         final boolean semanticEnabled = preferences.getBoolean("semantic_memory", false);
         preparing = true;
+        preparingConversationId = targetConversation;
+        final long preparationRequestToken = ++preparationToken;
         listener.onStateChanged(preparing, generating);
         listener.onStatus("Preparing your context…");
 
@@ -135,9 +139,11 @@ public final class ChatController implements AutoCloseable {
                 final JSONArray preparedMessages = messages;
                 final Exception error = preparationError;
                 mainExecutor.execute(() -> {
+                    if (closed || preparationRequestToken != preparationToken) return;
                     preparing = false;
+                    preparingConversationId = null;
                     listener.onStateChanged(preparing, generating);
-                    if (closed || !listener.isConversationVisible(targetConversation)) return;
+                    if (!listener.isConversationVisible(targetConversation)) return;
                     if (error != null) {
                         listener.onStatus("Could not prepare context");
                         listener.onToast("Could not prepare the request: " + error.getMessage());
@@ -147,7 +153,9 @@ public final class ChatController implements AutoCloseable {
                 });
             });
         } catch (RejectedExecutionException error) {
+            preparationToken++;
             preparing = false;
+            preparingConversationId = null;
             listener.onStateChanged(preparing, generating);
             listener.onToast("Could not prepare the request.");
         }
@@ -169,14 +177,23 @@ public final class ChatController implements AutoCloseable {
     }
 
     public void cancelForConversation(String targetConversation) {
-        if (!generating || targetConversation == null
-                || !targetConversation.equals(generationConversationId)) return;
-        api.cancel();
-        generationToken++;
-        generating = false;
-        generationConversationId = null;
-        draft.setLength(0);
-        listener.onStateChanged(preparing, generating);
+        if (targetConversation == null) return;
+        boolean cancelled = false;
+        if (preparing && targetConversation.equals(preparingConversationId)) {
+            preparationToken++;
+            preparing = false;
+            preparingConversationId = null;
+            cancelled = true;
+        }
+        if (generating && targetConversation.equals(generationConversationId)) {
+            api.cancel();
+            generationToken++;
+            generating = false;
+            generationConversationId = null;
+            draft.setLength(0);
+            cancelled = true;
+        }
+        if (cancelled) listener.onStateChanged(preparing, generating);
     }
 
     private void beginGeneration(ApiConfig config, String targetConversation, JSONArray messages) {
@@ -278,10 +295,12 @@ public final class ChatController implements AutoCloseable {
         if (closed) return;
         closed = true;
         generationToken++;
+        preparationToken++;
         if (generating) api.cancel();
         generating = false;
         preparing = false;
         generationConversationId = null;
+        preparingConversationId = null;
         draft.setLength(0);
     }
 }
