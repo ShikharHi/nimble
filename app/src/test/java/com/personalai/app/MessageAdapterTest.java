@@ -33,7 +33,7 @@ public final class MessageAdapterTest {
         adapter.render(Collections.emptyList());
 
         assertNotNull(findText(container, "What can I help with?"));
-        View card = findText(container, "Learn something").getParent();
+        View card = (View) findText(container, "Learn something").getParent();
         card.performClick();
         assertEquals("Learn something: ", composer.getText().toString());
     }
