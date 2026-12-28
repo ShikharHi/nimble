@@ -125,9 +125,12 @@ public final class ResponsiveWidthsTest {
     private void assertFits(Activity activity, View view, String screenshotName) throws Exception {
         int width = activity.getResources().getDisplayMetrics().widthPixels;
         int height = activity.getResources().getDisplayMetrics().heightPixels;
-        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+        activity.setContentView(view);
+        org.robolectric.Shadows.shadowOf(android.os.Looper.getMainLooper()).idle();
+        View decor = activity.getWindow().getDecorView();
+        decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
-        view.layout(0, 0, width, view.getMeasuredHeight());
+        decor.layout(0, 0, width, height);
         assertTrue(view.getMeasuredWidth() <= width);
         assertDescendantsFit(view, width);
         captureScreenshot(view, screenshotName);
