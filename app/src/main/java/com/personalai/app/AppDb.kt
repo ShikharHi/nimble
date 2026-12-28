@@ -438,6 +438,16 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         } finally { db.endTransaction() }
     }
 
+    override fun setAgentMemoryEmbedding(
+        agentId: String, memoryId: Long, expectedContent: String, vector: FloatArray?
+    ): Boolean {
+        if (vector == null || vector.isEmpty()) return false
+        return writableDatabase.update("memories", ContentValues().apply {
+            put("embedding", vectorBytes(vector))
+        }, "id=? AND content=? AND agent_id=?",
+            arrayOf(memoryId.toString(), expectedContent, agentId)) > 0
+    }
+
     override fun searchAgentMemories(query: String, agentId: String, limit: Int): List<String> {
         val rows = mutableListOf<String>()
         val term = "%" + query.take(100) + "%"
