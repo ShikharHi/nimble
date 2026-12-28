@@ -70,7 +70,7 @@ public final class AppButton {
         Button button = text(activity, label, action, textColor, background, accent, background);
         button.setTextColor(textColor);
         button.setTypeface(Typeface.create("sans-serif-medium", Typeface.BOLD));
-        button.setBackground(round(background, 14, activity));
+        button.setBackground(ripple(accent, background, 14, background, activity));
         return button;
     }
 
