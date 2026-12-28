@@ -526,11 +526,13 @@ public final class MainActivity extends Activity {
                 BG, SURFACE, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
                 Color.rgb(226, 132, 132), new MemoryScreenController.Listener() {
                     @Override public void onBack() {
+                        if (memoryScreenController != null) memoryCategoryFilter = memoryScreenController.categoryFilter();
                         memoryScreenVisible = false;
                         if (memoryReturnToSettings) showSettings();
                         else { buildChat(); refreshMessages(); }
                     }
                     @Override public void onOpenConversation(String sourceId) {
+                        if (memoryScreenController != null) memoryCategoryFilter = memoryScreenController.categoryFilter();
                         memoryScreenVisible = false;
                         settingsScreenVisible = false;
                         conversationId = sourceId;
