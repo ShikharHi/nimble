@@ -99,6 +99,7 @@ public final class MainActivity extends Activity {
     private boolean conversationScreenVisible;
     private ConversationScreenController conversationScreenController;
     private String conversationFilter = "All";
+    private long pendingSearchMessageId = -1L;
     private boolean settingsScreenVisible;
     private boolean providerScreenVisible;
     private boolean providerReturnToSettings;
@@ -314,7 +315,11 @@ public final class MainActivity extends Activity {
 
     private void refreshMessages() {
         if (messageColumn == null || conversationId == null || messageAdapter == null) return;
-        messageAdapter.render(db.messages(conversationId, 160));
+        List<ChatMessage> visibleMessages = pendingSearchMessageId > 0
+                ? db.messagesAroundMessage(conversationId, pendingSearchMessageId, 80, 80)
+                : db.messages(conversationId, 160);
+        pendingSearchMessageId = -1L;
+        messageAdapter.render(visibleMessages);
         if (chatController != null && chatController.isGeneratingForConversation(conversationId)) {
             streamingAssistantView = addMessageBubble("assistant", chatController.currentDraftText(),
                     System.currentTimeMillis(), false);
@@ -466,6 +471,16 @@ public final class MainActivity extends Activity {
                     @Override public void onSettings() { showSettings(); }
                     @Override public void onSelectConversation(String id) {
                         conversationId = id;
+                        conversationScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                    }
+                    @Override public void onFilterChanged(String filter) {
+                        conversationFilter = filter;
+                    }
+                    @Override public void onSearchResult(String id, long messageId) {
+                        conversationId = id;
+                        pendingSearchMessageId = messageId;
                         conversationScreenVisible = false;
                         buildChat();
                         refreshMessages();
