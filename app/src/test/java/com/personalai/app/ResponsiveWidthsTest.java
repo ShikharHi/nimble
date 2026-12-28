@@ -131,9 +131,12 @@ public final class ResponsiveWidthsTest {
         decor.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         decor.layout(0, 0, width, height);
+        view.measure(View.MeasureSpec.makeMeasureSpec(width, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
+        view.layout(0, 0, width, height);
         assertTrue(view.getMeasuredWidth() <= width);
         assertDescendantsFit(view, width);
-        captureScreenshot(view, screenshotName);
+        captureScreenshot(decor, screenshotName);
     }
 
     private void assertDescendantsFit(View view, int maxWidth) {
