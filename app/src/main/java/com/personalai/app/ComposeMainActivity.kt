@@ -4,6 +4,7 @@ import android.os.Bundle
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import android.content.Intent
 import android.widget.Toast
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
@@ -95,6 +96,8 @@ class ComposeMainActivity : ComponentActivity() {
 
     private var page by mutableStateOf(AppPage.Chat)
     private var conversationId by mutableStateOf("")
+    private var pendingSearchMessageId by mutableLongStateOf(-1L)
+    private var scrollTargetMessageId by mutableLongStateOf(-1L)
     private var conversationTitle by mutableStateOf("New conversation")
     private var messages = mutableStateListOf<UiMessage>()
     private var chats by mutableStateOf(emptyList<AppDb.Conversation>())
@@ -216,6 +219,8 @@ class ComposeMainActivity : ComponentActivity() {
                     memoryStatus = memoryStatus,
                     modelDownloadProgress = modelDownloadProgress,
                     conversationId = conversationId,
+                    scrollTargetMessageId = scrollTargetMessageId,
+                    onSearchTargetConsumed = { scrollTargetMessageId = -1L },
                     messages = messages,
                     isPreparing = isPreparing,
                     isGenerating = isGenerating,
@@ -271,7 +276,8 @@ class ComposeMainActivity : ComponentActivity() {
                     onImportMemory = { memoryBackup.importMemories() },
                     onClearMemory = { clearMemoryConfirm = true },
                     onConversationAction = { action, item -> handleConversationAction(action, item) },
-                    onSearchResult = { result -> openConversation(result.conversationId) },
+                    onSearchResult = { result -> openConversation(result.conversationId, result.messageId) },
+                    onShareConversation = { exportConversation(it) },
                     onSearchQuery = { query -> db.searchMessageResults(query) },
                     onRefreshMemoryStatus = { refreshMemoryStatus() },
                     providerRevision = providerRevision,
@@ -349,9 +355,14 @@ class ComposeMainActivity : ComponentActivity() {
     private fun refreshMessages() {
         if (!::db.isInitialized || conversationId.isBlank()) return
         messages.clear()
-        db.messages(conversationId, 100).forEach { message ->
-            messages.add(UiMessage(message.id, message.role, message.content))
+        val rows = if (pendingSearchMessageId > 0L) {
+            db.messagesAroundMessage(conversationId, pendingSearchMessageId, 18, 18)
+        } else {
+            db.messages(conversationId, 100)
         }
+        rows.forEach { message -> messages.add(UiMessage(message.id, message.role, message.content)) }
+        if (pendingSearchMessageId > 0L) scrollTargetMessageId = pendingSearchMessageId
+        pendingSearchMessageId = -1L
         refreshChats()
     }
 
@@ -369,8 +380,10 @@ class ComposeMainActivity : ComponentActivity() {
         drawerOpen = false
     }
 
-    private fun openConversation(id: String) {
+    private fun openConversation(id: String, messageId: Long = -1L) {
         conversationId = id
+        pendingSearchMessageId = messageId
+        if (messageId <= 0L) scrollTargetMessageId = -1L
         page = AppPage.Chat
         inlineError = ""
         isPreparing = chatController.isPreparing
@@ -633,6 +646,28 @@ class ComposeMainActivity : ComponentActivity() {
         memoryManager.refreshWorkStatus(background) { status ->
             runOnUiThread { if (!isDestroyed) memoryStatus = status }
         }
+    }
+
+
+    private fun exportConversation(item: AppDb.Conversation) {
+        val conversationName = item.title?.takeIf { it.isNotBlank() } ?: "Conversation"
+        val assistantName = preferences.getString("ai_name", "Personal AI")
+        val markdown = buildString {
+            append("# ").append(conversationName).append("\n\n")
+            db.messages(item.id, 5000).forEach { message ->
+                append("## ")
+                    .append(if (message.role == "user") "You" else assistantName)
+                    .append("\n\n")
+                    .append(message.content)
+                    .append("\n\n")
+            }
+        }
+        val shareIntent = Intent(Intent.ACTION_SEND).apply {
+            type = "text/markdown"
+            putExtra(Intent.EXTRA_SUBJECT, conversationName)
+            putExtra(Intent.EXTRA_TEXT, markdown)
+        }
+        startActivity(Intent.createChooser(shareIntent, "Export conversation"))
     }
 
     private fun handleConversationAction(action: String, item: AppDb.Conversation) {
