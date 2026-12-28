@@ -129,14 +129,18 @@ public final class ResponsiveWidthsTest {
                 View.MeasureSpec.makeMeasureSpec(height, View.MeasureSpec.EXACTLY));
         view.layout(0, 0, width, view.getMeasuredHeight());
         assertTrue(view.getMeasuredWidth() <= width);
-        if (view instanceof ViewGroup) {
-            ViewGroup group = (ViewGroup) view;
-            for (int i = 0; i < group.getChildCount(); i++) {
-                View child = group.getChildAt(i);
-                assertTrue(child.getMeasuredWidth() <= width);
-            }
-        }
+        assertDescendantsFit(view, width);
         captureScreenshot(view, screenshotName);
+    }
+
+    private void assertDescendantsFit(View view, int maxWidth) {
+        if (!(view instanceof ViewGroup)) return;
+        ViewGroup group = (ViewGroup) view;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            assertTrue(child.getMeasuredWidth() <= maxWidth);
+            assertDescendantsFit(child, maxWidth);
+        }
     }
 
     private void captureScreenshot(View view, String name) throws Exception {
