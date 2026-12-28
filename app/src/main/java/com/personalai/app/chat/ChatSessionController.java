@@ -45,8 +45,8 @@ public final class ChatSessionController implements AutoCloseable {
     private final ChatController chatController;
     private final AppPreferences preferences;
     private final Listener listener;
-    private final int background, surfaceHigh, border, userBubble, textColor, mutedColor, accentColor;
-    private final Markwon markdown;
+    private int background, surfaceHigh, border, userBubble, textColor, mutedColor, accentColor;
+    private Markwon markdown;
 
     private ChatScreen screen;
     private MessageAdapter adapter;
@@ -131,6 +131,18 @@ public final class ChatSessionController implements AutoCloseable {
             }
             @Override public void onTitleRefresh() { refreshTitle(listener.activeConversationId()); }
         });
+    }
+
+    public void updateTheme(int background, int surfaceHigh, int border, int userBubble,
+                            int textColor, int mutedColor, int accentColor, Markwon markdown) {
+        this.background = background;
+        this.surfaceHigh = surfaceHigh;
+        this.border = border;
+        this.userBubble = userBubble;
+        this.textColor = textColor;
+        this.mutedColor = mutedColor;
+        this.accentColor = accentColor;
+        this.markdown = markdown;
     }
 
     public View build(String conversationId) {
