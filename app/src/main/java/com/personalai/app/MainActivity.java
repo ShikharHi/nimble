@@ -590,7 +590,6 @@ public final class MainActivity extends Activity {
             body.setPadding(0, dp(1), 0, dp(1));
             if (content.isEmpty()) {
                 body.setText("Thinking…");
-                body.setTextColor(MUTED);
             }
         }
 
