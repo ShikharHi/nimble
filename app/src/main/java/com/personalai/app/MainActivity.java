@@ -127,6 +127,10 @@ public final class MainActivity extends Activity {
         MUTED = palette.muted;
         ACCENT = palette.accent;
         configureMarkdown();
+        if (chatSessionController != null) {
+            chatSessionController.updateTheme(BG, SURFACE_HIGH, BORDER, USER_BUBBLE,
+                    TEXT, MUTED, ACCENT, markdown);
+        }
     }
 
     private void applyRootInsets(View view) {
