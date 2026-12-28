@@ -215,7 +215,8 @@ public final class ChatSessionController implements AutoCloseable {
     }
 
     private void editUserMessage(String conversationId, String current, long messageId) {
-        if (chatController.isGeneratingForOtherConversation(conversationId)) {
+        if (chatController.isGeneratingForOtherConversation(conversationId)
+                || chatController.isPreparingForOtherConversation(conversationId)) {
             listener.onToast("Wait for the other conversation's response to finish first.");
             return;
         }
