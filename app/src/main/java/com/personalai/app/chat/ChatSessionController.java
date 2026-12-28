@@ -10,7 +10,6 @@ import android.graphics.drawable.GradientDrawable;
 import android.view.View;
 import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import com.personalai.app.ApiConfig;
@@ -44,6 +43,7 @@ public final class ChatSessionController implements AutoCloseable {
     private final AppDb database;
     private final ProviderRepository providers;
     private final ChatController chatController;
+    private final AppPreferences preferences;
     private final Listener listener;
     private final int background, surfaceHigh, border, userBubble, textColor, mutedColor, accentColor;
     private final Markwon markdown;
@@ -62,6 +62,7 @@ public final class ChatSessionController implements AutoCloseable {
         this.activity = activity;
         this.database = database;
         this.providers = providers;
+        this.preferences = preferences;
         this.background = background;
         this.surfaceHigh = surfaceHigh;
         this.border = border;
@@ -188,14 +189,10 @@ public final class ChatSessionController implements AutoCloseable {
         screen.composer().setText("");
         hideKeyboard();
         refreshMessages(conversationId, -1L);
-        PersonalizationBuilder.apply(config, nullSafePreferences);
+        PersonalizationBuilder.apply(config, preferences);
+        chatController.generate(config, conversationId);
     }
 
-    private AppPreferences nullSafePreferences;
-
-    public void setPreferences(AppPreferences preferences) {
-        nullSafePreferences = preferences;
-    }
 
     private void regenerate(String conversationId, long assistantMessageId) {
         if (chatController.isGenerating() || chatController.isPreparing()) {
@@ -353,14 +350,6 @@ public final class ChatSessionController implements AutoCloseable {
                 screen.messageScroll().fullScroll(View.FOCUS_DOWN));
     }
 
-    private TextView text(String value, int size, int color, boolean bold) {
-        TextView view = new TextView(activity);
-        view.setText(value);
-        view.setTextSize(size);
-        view.setTextColor(color);
-        if (bold) view.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
-        return view;
-    }
 
     private GradientDrawable round(int color, int radius) {
         GradientDrawable drawable = new GradientDrawable();
