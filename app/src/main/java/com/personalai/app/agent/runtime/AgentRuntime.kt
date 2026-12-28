@@ -2,6 +2,7 @@ package com.personalai.app.agent.runtime
 
 import com.personalai.app.agent.model.*
 import com.personalai.app.agent.storage.AgentStore
+import com.personalai.app.agent.storage.AgentMemoryRepository
 import com.personalai.app.agent.tools.ToolContext
 import com.personalai.app.agent.tools.ToolRegistry
 import com.personalai.app.agent.workspace.WorkspaceManager
@@ -14,7 +15,7 @@ fun interface ToolApproval { suspend fun approve(call: AgentToolCall): Boolean }
 
 class AgentRuntime(
     private val model: OpenAiCompatibleAgentModel, private val store: AgentStore,
-    private val workspace: WorkspaceManager, private val tools: ToolRegistry,
+    private val memories: AgentMemoryRepository, private val workspace: WorkspaceManager, private val tools: ToolRegistry,
     private val approval: ToolApproval, private val maxSteps: Int = 8
 ) {
     suspend fun run(provider: AgentProvider, conversationId: String, userMessage: String,
