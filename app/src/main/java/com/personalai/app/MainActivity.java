@@ -280,174 +280,35 @@ public final class MainActivity extends Activity {
         requestAssistant(config);
     }
 
-    private boolean looksLikeMemoryRecall(String message) {
-        String value = message == null ? "" : message.toLowerCase(Locale.ROOT);
-        return value.contains("last week") || value.contains("previous chat")
-                || value.contains("earlier conversation") || value.contains("what did i tell")
-                || value.contains("what did i say") || value.contains("what did we decide")
-                || value.contains("we discussed") || value.contains("remember when")
-                || value.contains("from our last") || value.contains("in a previous");
-    }
 
-    private void suggestSemanticMemoryIfUseful(String message) {
-        if (embeddingEngine.isInstalled()
-                || preferences.shared().getBoolean("semantic_memory", false)
-                || preferences.shared().getBoolean("semantic_prompt_dismissed", false)
-                || !looksLikeMemoryRecall(message)) return;
+
+    private void showSemanticMemorySuggestion(String message) {
         AlertDialog dialog = new AlertDialog.Builder(this)
                 .setTitle("Find past details by meaning?")
                 .setMessage("This question may benefit from semantic memory. You can download a small quantized embedding model (about 23 MB) that runs locally on this phone. This reply will still use keyword recall.")
-                .setNegativeButton("Not now", (d, which) ->
-                        preferences.shared().edit().putBoolean("semantic_prompt_dismissed", true).apply())
+                .setNegativeButton("Not now", (d, which) -> chatController.dismissSemanticMemorySuggestion())
                 .setPositiveButton("Download model", (d, which) -> installEmbeddingModel())
                 .create();
-        dialog.setOnCancelListener(d ->
-                preferences.shared().edit().putBoolean("semantic_prompt_dismissed", true).apply());
+        dialog.setOnCancelListener(d -> chatController.dismissSemanticMemorySuggestion());
         dialog.show();
     }
 
     private void requestAssistant(ApiConfig config) {
-        if (generating || preparingRequest) return;
-        if (config.token == null || config.token.trim().isEmpty()) {
-            toast("Add an API token in provider settings.");
-            showProviders();
-            return;
-        }
-        final String targetConversation = conversationId;
-        final List<ChatMessage> history = db.messages(targetConversation, 80);
-        if (history.isEmpty() || !"user".equals(history.get(history.size() - 1).role)) {
-            toast("There is no user message to send.");
-            return;
-        }
-        final String lastUserText = history.get(history.size() - 1).content;
-        suggestSemanticMemoryIfUseful(lastUserText);
-        final boolean memoryEnabled = preferences.shared().getBoolean("memory_enabled", true);
-        final boolean semanticEnabled = preferences.shared().getBoolean("semantic_memory", false);
+        if (chatController == null || config == null) return;
         applyPersonalization(config);
-        preparingRequest = true;
-        updateSendButton();
-        statusView.setText("Preparing your context…");
-        try {
-            background.execute(() -> {
-                float[] queryEmbedding = null;
-                if (memoryEnabled && semanticEnabled && embeddingEngine.isInstalled()) {
-                    try { queryEmbedding = embeddingEngine.embed(lastUserText); }
-                    catch (Exception ignored) { /* Keyword and episodic search remain available. */ }
-                }
-                JSONArray messages = null;
-                Exception preparationError = null;
-                try {
-                    String relevant = memoryEnabled ? db.relevantMemories(lastUserText, queryEmbedding) : "";
-                    String episodic = "";
-                    if (memoryEnabled) {
-                        String episodes = db.relevantConversationSummaries(lastUserText, queryEmbedding);
-                        String pastMessages = db.searchMessagesAcrossConversations(lastUserText, targetConversation, 3);
-                        episodic = episodes;
-                        if (!pastMessages.isEmpty()) episodic += (episodic.isEmpty() ? "" : "\n") + pastMessages;
-                    }
-                    String summary = memoryEnabled ? db.summary(targetConversation) : "";
-                    messages = ContextBuilder.build(config, relevant, episodic, summary, history);
-                } catch (Exception error) {
-                    preparationError = error;
-                }
-                final JSONArray preparedMessages = messages;
-                final Exception error = preparationError;
-                runOnUiThread(() -> {
-                    preparingRequest = false;
-                    updateSendButton();
-                    if (destroyed || !targetConversation.equals(conversationId)) return;
-                    if (error != null) {
-                        statusView.setText("Could not prepare context");
-                        toast("Could not prepare the request: " + error.getMessage());
-                        return;
-                    }
-                    beginAssistantGeneration(config, targetConversation, preparedMessages);
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            preparingRequest = false;
-            updateSendButton();
-            toast("Could not prepare the request.");
-        }
+        chatController.generate(config, conversationId);
     }
 
-    private void beginAssistantGeneration(ApiConfig config, String targetConversation, JSONArray messages) {
-        if (destroyed || generating || !targetConversation.equals(conversationId)) return;
-        final long requestToken = ++generationToken;
-        final StringBuilder responseDraft = new StringBuilder();
-        generationConversationId = targetConversation;
-        generating = true;
-        draft = responseDraft;
-        updateSendButton();
-        statusView.setText("Thinking · " + config.model);
-        TextView live = addMessageBubble("assistant", "", System.currentTimeMillis(), false);
-        api.stream(config, messages, new OpenAiClient.Listener() {
-            @Override public void onText(String text) {
-                if (destroyed || requestToken != generationToken) return;
-                responseDraft.append(text);
-                if (targetConversation.equals(conversationId)) {
-                    live.setText(responseDraft.toString());
-                    scrollToBottom();
-                }
-            }
-            @Override public void onComplete() {
-                if (destroyed || requestToken != generationToken) return;
-                if (responseDraft.length() > 0) {
-                    long assistantMessageId = db.addMessage(targetConversation, "assistant", responseDraft.toString());
-                    if (targetConversation.equals(conversationId)) {
-                        if (markdown != null) markdown.setMarkdown(live, responseDraft.toString());
-                        attachMessageActions(live, "assistant", responseDraft.toString(), assistantMessageId);
-                        statusView.setText("");
-                        refreshTitle();
-                    }
-                    queueMemoryExtraction(config, targetConversation);
-                } else if (targetConversation.equals(conversationId)) {
-                    live.setText("The provider returned an empty response.");
-                    statusView.setText("No response received");
-                }
-                generating = false;
-                generationConversationId = null;
-                updateSendButton();
-            }
-            @Override public void onError(String message) {
-                if (destroyed || requestToken != generationToken) return;
-                long assistantMessageId = responseDraft.length() > 0
-                        ? db.addMessage(targetConversation, "assistant", responseDraft.toString()) : -1L;
-                if (targetConversation.equals(conversationId)) {
-                    if (responseDraft.length() > 0 && markdown != null) markdown.setMarkdown(live, responseDraft.toString());
-                    else live.setText((responseDraft.length() == 0 ? "" : responseDraft + "\n\n") + "Request failed: " + message);
-                    statusView.setText("Request failed · tap the message for options");
-                    attachMessageActions(live, "assistant", responseDraft.toString(), assistantMessageId);
-                }
-                generating = false;
-                generationConversationId = null;
-                updateSendButton();
-            }
-        });
-        scrollToBottom();
-    }
+
 
     private void stopGeneration() {
-        api.cancel();
-        generationToken++;
-        String targetConversation = generationConversationId == null ? conversationId : generationConversationId;
-        if (draft.length() > 0 && targetConversation != null) db.addMessage(targetConversation, "assistant", draft.toString());
-        generating = false;
-        generationConversationId = null;
-        draft = new StringBuilder();
-        updateSendButton();
-        statusView.setText("Generation stopped");
+        if (chatController != null) chatController.stop();
+        streamingAssistantView = null;
     }
 
     private void cancelGenerationForConversation(String targetConversation) {
-        if (!generating || targetConversation == null
-                || !targetConversation.equals(generationConversationId)) return;
-        if (api != null) api.cancel();
-        generationToken++;
-        generating = false;
-        generationConversationId = null;
-        draft = new StringBuilder();
-        updateSendButton();
+        if (chatController != null) chatController.cancelForConversation(targetConversation);
+        streamingAssistantView = null;
     }
 
     private void refreshMessages() {
@@ -472,7 +333,10 @@ public final class MainActivity extends Activity {
     }
 
     private void regenerate(long assistantMessageId) {
-        if (generating) { toast("Stop the current response first."); return; }
+        if (chatController != null && chatController.isGenerating()) {
+            toast("Stop the current response first.");
+            return;
+        }
         if (assistantMessageId <= 0
                 || !db.removeAssistantMessageAndFollowing(conversationId, assistantMessageId)) {
             toast("That response is no longer available to regenerate.");
@@ -490,7 +354,7 @@ public final class MainActivity extends Activity {
     }
 
     private void editUserMessage(String current, long messageId) {
-        if (generating && !conversationId.equals(generationConversationId)) {
+        if (chatController != null && chatController.isGeneratingForOtherConversation(conversationId)) {
             toast("Wait for the other conversation's response to finish first.");
             return;
         }
@@ -1107,9 +971,11 @@ public final class MainActivity extends Activity {
 
     private void updateSendButton() {
         if (sendButton == null) return;
-        setIconButtonGraphic(sendButton, generating ? "stop" : (preparingRequest ? "pending" : "send"), BG);
+        boolean generating = chatController != null && chatController.isGenerating();
+        boolean preparing = chatController != null && chatController.isPreparing();
+        setIconButtonGraphic(sendButton, generating ? "stop" : (preparing ? "pending" : "send"), BG);
         sendButton.setContentDescription(generating ? "Stop response" : "Send message");
-        sendButton.setEnabled(!preparingRequest);
+        sendButton.setEnabled(!preparing);
         sendButton.setTextSize(21);
         sendButton.setTextColor(BG);
         sendButton.setBackground(round(generating ? Color.rgb(220, 120, 120) : ACCENT, 22));
@@ -1249,8 +1115,7 @@ public final class MainActivity extends Activity {
 
     @Override protected void onDestroy() {
         destroyed = true;
-        generationToken++;
-        if (generating && api != null) api.cancel();
+        if (chatController != null) chatController.close();
         if (background != null) background.shutdownNow();
         if (embeddingEngine != null) embeddingEngine.close();
         if (db != null) db.close();
