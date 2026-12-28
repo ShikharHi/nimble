@@ -81,6 +81,8 @@ internal data class ProviderDraft(
     val temperature: String = "0.7",
     val maxTokens: String = "1200",
     val timeoutSeconds: String = "90",
+    val contextWindow: String = "8192",
+    val streaming: Boolean = true,
     val isNew: Boolean = false
 )
 
@@ -502,7 +504,8 @@ class ComposeMainActivity : ComponentActivity() {
         providerDraft = ProviderDraft(
             config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "",
             token ?: "", config.systemPrompt ?: "", config.headers ?: "",
-            config.temperature.toString(), config.maxTokens.toString(), config.timeoutSeconds.toString()
+            config.temperature.toString(), config.maxTokens.toString(), config.timeoutSeconds.toString(),
+            config.contextWindow.toString(), config.streaming
         )
     }
 
@@ -522,6 +525,8 @@ class ComposeMainActivity : ComponentActivity() {
             temperature = draft.temperature.toDoubleOrNull() ?: 0.7
             maxTokens = (draft.maxTokens.toIntOrNull() ?: 1200).coerceIn(1, 32768)
             timeoutSeconds = (draft.timeoutSeconds.toIntOrNull() ?: 90).coerceIn(5, 300)
+            contextWindow = (draft.contextWindow.toIntOrNull() ?: 8192).coerceIn(512, 200000)
+            streaming = draft.streaming
         }
         try {
             providerRepository.save(config)
@@ -550,6 +555,7 @@ class ComposeMainActivity : ComponentActivity() {
             id = draft.id; name = draft.name; baseUrl = draft.baseUrl; model = draft.model
             token = draft.token; systemPrompt = draft.systemPrompt; headers = draft.headers
             timeoutSeconds = (draft.timeoutSeconds.toIntOrNull() ?: 90).coerceIn(5, 300)
+            contextWindow = (draft.contextWindow.toIntOrNull() ?: 8192).coerceIn(512, 200000)
             streaming = false
         }
         toast("Testing provider connection…")
