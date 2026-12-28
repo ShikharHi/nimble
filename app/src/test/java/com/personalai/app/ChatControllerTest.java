@@ -12,6 +12,8 @@ import org.robolectric.RuntimeEnvironment;
 import org.robolectric.annotation.Config;
 
 import java.util.concurrent.Executor;
+import java.util.ArrayList;
+import java.util.List;
 
 import static org.junit.Assert.assertEquals;
 import static org.junit.Assert.assertFalse;
@@ -80,6 +82,33 @@ public final class ChatControllerTest {
         assertFalse(controller.isPreparing());
         assertFalse(controller.isGenerating());
         assertTrue(listener.toast == null);
+    }
+
+    @Test public void cancellingDuringPreparationPreventsStaleGeneration() {
+        controller.close();
+        List<Runnable> queued = new ArrayList<>();
+        listener = new CapturingListener();
+        Executor queuedExecutor = queued::add;
+        controller = new ChatController(database, new OpenAiClient(), embeddings,
+                new AppPreferences(RuntimeEnvironment.getApplication()),
+                queuedExecutor, Runnable::run, listener);
+        ApiConfig config = provider();
+        config.token = "test-token";
+        String conversationId = database.createConversation();
+        database.addMessage(conversationId, "user", "Hello");
+
+        controller.generate(config, conversationId);
+
+        assertTrue(controller.isPreparing());
+        assertTrue(controller.isPreparingForOtherConversation("another-chat"));
+        assertEquals(1, queued.size());
+
+        controller.cancelForConversation(conversationId);
+        assertFalse(controller.isPreparing());
+        queued.get(0).run();
+
+        assertFalse(controller.isGenerating());
+        assertEquals(null, listener.toast);
     }
 
     private ApiConfig provider() {
