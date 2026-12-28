@@ -1892,7 +1892,7 @@ public final class MainActivity extends Activity {
 
     private void updateSendButton() {
         if (sendButton == null) return;
-        setIconButtonGraphic(sendButton, generating ? "stop" : (preparingRequest ? "pending" : "send"));
+        setIconButtonGraphic(sendButton, generating ? "stop" : (preparingRequest ? "pending" : "send"), BG);
         sendButton.setContentDescription(generating ? "Stop response" : "Send message");
         sendButton.setEnabled(!preparingRequest);
         sendButton.setTextSize(21);
@@ -2035,7 +2035,11 @@ public final class MainActivity extends Activity {
     }
 
     private void setIconButtonGraphic(Button button, String name) {
-        android.graphics.drawable.Drawable icon = new LineIconDrawable(name, TEXT);
+        setIconButtonGraphic(button, name, TEXT);
+    }
+
+    private void setIconButtonGraphic(Button button, String name, int color) {
+        android.graphics.drawable.Drawable icon = new LineIconDrawable(name, color);
         int size = dp(22);
         icon.setBounds(0, 0, size, size);
         button.setCompoundDrawables(null, icon, null, null);
