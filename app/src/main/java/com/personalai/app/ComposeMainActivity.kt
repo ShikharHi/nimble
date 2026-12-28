@@ -113,6 +113,7 @@ class ComposeMainActivity : ComponentActivity() {
     private var lightTheme by mutableStateOf(false)
     private var drawerOpen by mutableStateOf(false)
     private var isPreparing by mutableStateOf(false)
+    private var isPreparingForVisibleConversation by mutableStateOf(false)
     private var isGenerating by mutableStateOf(false)
     private var isStreaming by mutableStateOf(false)
     private var streamText by mutableStateOf("")
@@ -160,6 +161,8 @@ class ComposeMainActivity : ComponentActivity() {
                 override fun isConversationVisible(id: String): Boolean = !hasBeenDestroyed && id == conversationId
                 override fun onStateChanged(preparing: Boolean, generating: Boolean) {
                     isPreparing = preparing
+                    isPreparingForVisibleConversation =
+                        chatController.isPreparingForConversation(conversationId)
                     isGenerating = generating
                 }
                 override fun onStatus(status: String) { statusText = status }
@@ -169,6 +172,7 @@ class ComposeMainActivity : ComponentActivity() {
                     semanticSuggestionOpen = true
                 }
                 override fun onAssistantStarted() {
+                    isPreparingForVisibleConversation = false
                     inlineError = ""
                     streamText = ""
                     isStreaming = true
@@ -225,6 +229,7 @@ class ComposeMainActivity : ComponentActivity() {
                     onSearchTargetConsumed = { scrollTargetMessageId = -1L },
                     messages = messages,
                     isPreparing = isPreparing,
+                    isPreparingForVisibleConversation = isPreparingForVisibleConversation,
                     isGenerating = isGenerating,
                     isStreaming = isStreaming,
                     streamText = streamText,
@@ -388,7 +393,8 @@ class ComposeMainActivity : ComponentActivity() {
         if (messageId <= 0L) scrollTargetMessageId = -1L
         page = AppPage.Chat
         inlineError = ""
-        isPreparing = chatController.isPreparingForConversation(id)
+        isPreparing = chatController.isPreparing
+        isPreparingForVisibleConversation = chatController.isPreparingForConversation(id)
         isGenerating = chatController.isGenerating
         isStreaming = chatController.isGeneratingForConversation(id)
         streamText = if (isStreaming) chatController.currentDraftText() else ""
