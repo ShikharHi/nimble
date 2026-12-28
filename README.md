@@ -1,6 +1,6 @@
 # Personal AI for Android
 
-An offline-first Android chat app for user-configured OpenAI-compatible chat-completions APIs. This project is implemented in Java with the Android framework because a Flutter SDK was not available in the build environment.
+An offline-first Android chat app for user-configured OpenAI-compatible chat-completions APIs. The frontend is Kotlin with Jetpack Compose and Material 3. Existing storage, networking, provider, and memory services remain native Android/Java components and are reused by the Compose UI.
 
 ## Build and install
 
@@ -33,12 +33,12 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 
 ## Features
 
-- Locally persisted conversations and messages in SQLite; create, select, rename, pin, archive, delete, search, and Markdown-share conversations.
+- Locally persisted conversations and messages in SQLite; create, select, rename, pin, archive, delete, and search conversations.
 - OpenAI-compatible streaming/non-streaming completions, cancellation, provider profiles, custom headers, connection test, and readable HTTP/network errors.
 - Android Keystore-encrypted provider tokens.
 - Persistent personal memories with manual editing, pinning, categories, source-conversation references, automatic durable-fact extraction, and episodic summaries.
 - Hybrid keyword + optional on-device semantic retrieval using a quantized MiniLM model downloaded on demand (about 23 MB); embeddings are generated and stored locally.
-- Dedicated searchable memory screen with category filters, manual editing, pinning, source conversation links, JSON export/import, clear-all controls, and settings for recall, extraction, and semantic retrieval.
+- Dedicated searchable memory screen with category filters, manual editing, pinning, JSON export/import, clear-all controls, and settings for recall, extraction, and semantic retrieval.
 - Bounded context assembly using estimated tokens, recent messages, episodic summaries, and retrieved memories.
 - Native Markdown, tables, and local Prism4j syntax highlighting for common code languages.
 - Durable WorkManager memory extraction with exponential retry after provider/network failures.
@@ -47,22 +47,24 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 
 ## Architecture
 
-- `MainActivity`: Android Activity/lifecycle and top-level navigation only; screen and business responsibilities are delegated to controllers.
-- `chat.ChatSessionController` / `chat.ChatController`: chat presentation and user actions are separated from request validation, context assembly, memory recall, OpenAI-compatible streaming, cancellation, and assistant-turn persistence.
-- `ui.chat.ChatScreen` / `MessageAdapter`: chat hierarchy, composer, message rendering, Markdown actions, empty state, and message-row lookup.
-- `data.preferences.AppPreferences`: compatibility wrapper around the existing `MainActivity` SharedPreferences file; existing keys are retained.
+- `ComposeMainActivity.kt`: Kotlin Activity, app lifecycle, navigation state, and wiring between Compose screens and existing services.
+- `ui.compose.ComposeAppShell`: Material 3 application shell, responsive navigation drawer, chat layout, composer, and Markdown rendering.
+- `ui.compose.ComposeConversationScreens`: conversation browsing, global message search, pin/archive/rename/delete actions.
+- `ui.compose.ComposeProviderScreens`: provider list, selection, connection testing, and editor dialogs.
+- `ui.compose.ComposeMemoryScreens`: saved-memory list, filters, retrieval controls, and local embedding-model controls.
+- `ui.compose.ComposeSettingsScreens`: assistant personalization and appearance settings.
+- `ui.compose.ComposeDialogs`: shared provider/memory dialogs and common form components.
+- `chat.ChatController`: generation state, context assembly, memory recall, OpenAI-compatible streaming, cancellation, and assistant-turn persistence.
+- `data.preferences.AppPreferences`: compatibility wrapper around the existing SharedPreferences keys; existing user settings are retained.
 - `data.repositories.ProviderRepository`: provider profiles, active selection, and Android Keystore-backed API tokens.
-- `ui.providers.ProviderScreenController`: provider list, editor, connection tests, activation, and deletion.
-- `ui.conversations.ConversationScreenController`: searchable/pinned/archived conversation list, action dialogs, global message search, and Markdown export.
-- `ui.settings.SettingsScreenController` / `core.PersonalizationBuilder`: settings persistence and effective assistant system prompt.
-- `ui.memory.MemoryScreenController` / `memory.MemoryManager`: memory screen, durable extraction work, optional on-device model download, semantic indexing, and keyword fallback.
+- `core.PersonalizationBuilder`: combines saved assistant settings with provider-specific system instructions.
+- `memory.MemoryManager`: durable-fact extraction, optional on-device model download, semantic indexing, and keyword fallback.
 - `memory.MemoryBackupController` / `MemoryBackupManager`: asynchronous document-provider I/O and bounded versioned JSON import/export; embeddings are never exported.
-- `core.ThemeManager`: light/dark palettes and system-bar styling.
 - `AppDb`: SQLite schema and persistence for conversations, messages, memories, provider profiles, and semantic vectors. Database version remains 3.
 - `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and provider error parsing.
 - `LocalEmbeddingEngine`: optional MiniLM download, SHA-256 verification, WordPiece tokenization, and local ONNX inference.
-- Markwon + Prism4j: native Markdown, tables, and code syntax highlighting.
+- Markwon + Prism4j render assistant Markdown, tables, and code syntax highlighting inside Compose.
 
 ## Limitations
 
-This is a native Java Android application. Assistant responses render Markdown, tables, and common code languages with local syntax highlighting. Semantic retrieval is optional: without the downloaded local model, memory recall uses local keyword matching. The local embedding model runs on-device and does not send memory text to an embedding API. Memory extraction is queued through WorkManager with exponential retry after provider/network failures. A newer conversation turn prevents an older extraction from overwriting its summary. Conversation import/backup, file/PDF attachments, biometric app lock, editable history branching, and encrypted SQLite are not implemented. The API provider's service must support the selected model and OpenAI-compatible chat-completions behavior. Chat request retries remain user-controlled; rate limits are surfaced for the user to retry.
+This is a native Android application with a Kotlin Jetpack Compose frontend and Java-based data/network/memory services. Assistant responses render Markdown, tables, and common code languages with local syntax highlighting. Semantic retrieval is optional: without the downloaded local model, memory recall uses local keyword matching. The local embedding model runs on-device and does not send memory text to an embedding API. Memory extraction is queued through WorkManager with exponential retry after provider/network failures. A newer conversation turn prevents an older extraction from overwriting its summary. Conversation import/backup, file/PDF attachments, biometric app lock, editable history branching, and encrypted SQLite are not implemented. The API provider's service must support the selected model and OpenAI-compatible chat-completions behavior. Chat request retries remain user-controlled; rate limits are surfaced for the user to retry.
