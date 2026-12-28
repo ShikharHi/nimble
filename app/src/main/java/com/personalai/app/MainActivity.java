@@ -40,6 +40,7 @@ import com.personalai.app.ui.settings.SettingsScreen;
 import com.personalai.app.ui.memory.MemoryListView;
 import com.personalai.app.ui.memory.MemoryScreen;
 import com.personalai.app.ui.chat.ChatScreen;
+import com.personalai.app.ui.chat.MessageAdapter;
 import com.personalai.app.ui.components.AppButton;
 import com.personalai.app.ui.components.AppTextField;
 
@@ -78,6 +79,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService background = Executors.newFixedThreadPool(2);
     private LinearLayout root, messageColumn;
     private ChatScreen chatScreen;
+    private MessageAdapter messageAdapter;
     private NavigationDrawer navigationDrawer;
     private ScrollView messageScroll;
     private EditText composer;
@@ -178,6 +180,18 @@ public final class MainActivity extends Activity {
         titleView = chatScreen.titleView();
         subtitleView = chatScreen.subtitleView();
         statusView = chatScreen.statusView();
+        messageAdapter = new MessageAdapter(this, messageColumn, composer, markdown, BG,
+                SURFACE_HIGH, USER_BUBBLE, TEXT, MUTED, ACCENT, new MessageAdapter.Listener() {
+                    @Override public void onCopy(String content) {
+                        ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
+                        toast("Copied to clipboard");
+                    }
+                    @Override public void onRegenerate(long messageId) { regenerate(messageId); }
+                    @Override public void onEditUserMessage(String content, long messageId) {
+                        editUserMessage(content, messageId);
+                    }
+                });
         setContentView(root);
         applyRootInsets(root);
         refreshTitle();
@@ -376,181 +390,24 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshMessages() {
-        if (messageColumn == null || conversationId == null) return;
-        messageColumn.removeAllViews();
-        List<ChatMessage> items = db.messages(conversationId, 160);
-        if (items.isEmpty()) showEmptyState();
-        else {
-            messageColumn.setGravity(Gravity.TOP);
-            for (ChatMessage item : items) {
-                TextView view = addMessageBubble(item.role, item.content, item.createdAt, false);
-                attachMessageActions(view, item.role, item.content, item.id);
-            }
-        }
+        if (messageColumn == null || conversationId == null || messageAdapter == null) return;
+        messageAdapter.render(db.messages(conversationId, 160));
         refreshTitle();
         scrollToBottom();
     }
 
-    private void showEmptyState() {
-        messageColumn.setGravity(Gravity.CENTER);
-        LinearLayout welcome = new LinearLayout(this);
-        welcome.setOrientation(LinearLayout.VERTICAL);
-        welcome.setGravity(Gravity.CENTER_HORIZONTAL);
-        welcome.setPadding(dp(8), dp(20), dp(8), dp(28));
 
-        TextView mark = text("✳", 24, ACCENT, true);
-        mark.setGravity(Gravity.CENTER);
-        mark.setBackground(round(SURFACE_HIGH, 18));
-        welcome.addView(mark, new LinearLayout.LayoutParams(dp(48), dp(48)));
 
-        TextView heading = text("What can I help with?", 26, TEXT, true);
-        heading.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams headingParams = new LinearLayout.LayoutParams(-1, -2);
-        headingParams.topMargin = dp(20);
-        welcome.addView(heading, headingParams);
 
-        TextView subtitle = text("Ask anything, explore an idea, or get something done.",
-                14, MUTED, false);
-        subtitle.setGravity(Gravity.CENTER);
-        subtitle.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-        subtitleParams.topMargin = dp(8);
-        subtitleParams.bottomMargin = dp(22);
-        welcome.addView(subtitle, subtitleParams);
 
-        addSuggestionRow(welcome, "Learn something", "Explain a topic clearly, with examples.",
-                "Write something", "Help me draft or improve a piece of writing.");
-        addSuggestionRow(welcome, "Build a plan", "Turn an idea into practical next steps.",
-                "Think it through", "Help me reason about a difficult problem.");
-        messageColumn.addView(welcome, new LinearLayout.LayoutParams(-1, -2));
-    }
 
-    private void addSuggestionRow(LinearLayout parent, String firstTitle, String firstText,
-                                  String secondTitle, String secondText) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-        rowParams.bottomMargin = dp(10);
-        parent.addView(row, rowParams);
-        row.addView(suggestionCard(firstTitle, firstText), new LinearLayout.LayoutParams(0, -2, 1));
-        row.addView(new View(this), new LinearLayout.LayoutParams(dp(10), 1));
-        row.addView(suggestionCard(secondTitle, secondText), new LinearLayout.LayoutParams(0, -2, 1));
-    }
-
-    private View suggestionCard(String title, String description) {
-        LinearLayout card = new LinearLayout(this);
-        card.setOrientation(LinearLayout.VERTICAL);
-        card.setPadding(dp(13), dp(12), dp(13), dp(12));
-        card.setBackground(rippleBackground(SURFACE_HIGH, 12, Color.TRANSPARENT));
-        card.addView(text(title, 14, TEXT, true));
-        TextView detail = text(description, 12, MUTED, false);
-        detail.setLineSpacing(dp(2), 1f);
-        LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-        detailParams.topMargin = dp(6);
-        card.addView(detail, detailParams);
-        card.setClickable(true);
-        card.setFocusable(true);
-        card.setOnClickListener(v -> {
-            if (composer != null) {
-                composer.setText(title + ": ");
-                composer.setSelection(composer.getText().length());
-                composer.requestFocus();
-                ((InputMethodManager) getSystemService(Context.INPUT_METHOD_SERVICE)).showSoftInput(composer, InputMethodManager.SHOW_IMPLICIT);
-            }
-        });
-        return card;
-    }
 
     private TextView addMessageBubble(String role, String content, long timestamp, boolean ignored) {
-        boolean userMessage = "user".equals(role);
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(userMessage ? Gravity.END : Gravity.START);
-        row.setPadding(0, dp(userMessage ? 10 : 16), 0, dp(userMessage ? 10 : 16));
-
-        LinearLayout wrap = new LinearLayout(this);
-        wrap.setOrientation(LinearLayout.VERTICAL);
-
-        TextView body = text(content, 16, TEXT, false);
-        body.setTextIsSelectable(true);
-        body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
-        body.setLineSpacing(dp(4), 1.02f);
-        body.setIncludeFontPadding(true);
-        body.setBreakStrategy(android.text.Layout.BREAK_STRATEGY_HIGH_QUALITY);
-        body.setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NORMAL);
-
-        if (userMessage) {
-            body.setBackground(round(USER_BUBBLE, 18));
-            body.setPadding(dp(15), dp(11), dp(15), dp(11));
-            body.setMaxWidth(Math.max(dp(180), getResources().getDisplayMetrics().widthPixels - dp(92)));
-        } else {
-            body.setBackgroundColor(Color.TRANSPARENT);
-            body.setPadding(0, dp(1), 0, dp(1));
-            if (content.isEmpty()) {
-                body.setText("Thinking…");
-            }
-        }
-
-        if (!content.isEmpty() && !userMessage && markdown != null) markdown.setMarkdown(body, content);
-        else if (!content.isEmpty()) body.setText(content);
-
-        LinearLayout.LayoutParams bodyParams = userMessage
-                ? new LinearLayout.LayoutParams(-2, -2)
-                : new LinearLayout.LayoutParams(-1, -2);
-        wrap.addView(body, bodyParams);
-        row.addView(wrap, userMessage
-                ? new LinearLayout.LayoutParams(-2, -2)
-                : new LinearLayout.LayoutParams(-1, -2));
-        messageColumn.addView(row, new LinearLayout.LayoutParams(-1, -2));
-        return body;
+        return messageAdapter.addMessageBubble(role, content, timestamp, ignored);
     }
 
     private void attachMessageActions(TextView anchor, String role, String content, long messageId) {
-        if ("assistant".equals(role) && messageId > 0 && anchor.getParent() instanceof LinearLayout) {
-            LinearLayout parent = (LinearLayout) anchor.getParent();
-            LinearLayout actions = new LinearLayout(this);
-            actions.setOrientation(LinearLayout.HORIZONTAL);
-            actions.setGravity(Gravity.CENTER_VERTICAL);
-            actions.setPadding(0, dp(5), 0, 0);
-
-            TextView copy = text("⧉", 17, MUTED, true);
-            copy.setGravity(Gravity.CENTER);
-            copy.setContentDescription("Copy response");
-            copy.setBackground(rippleBackground(Color.TRANSPARENT, 10, Color.TRANSPARENT));
-            copy.setOnClickListener(v -> {
-                ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
-                toast("Copied to clipboard");
-            });
-            actions.addView(copy, new LinearLayout.LayoutParams(dp(38), dp(34)));
-
-            TextView regenerate = text("↻", 19, MUTED, true);
-            regenerate.setGravity(Gravity.CENTER);
-            regenerate.setContentDescription("Regenerate response");
-            regenerate.setBackground(rippleBackground(Color.TRANSPARENT, 10, Color.TRANSPARENT));
-            LinearLayout.LayoutParams regenerateParams = new LinearLayout.LayoutParams(dp(38), dp(34));
-            regenerateParams.leftMargin = dp(4);
-            actions.addView(regenerate, regenerateParams);
-            regenerate.setOnClickListener(v -> regenerate(messageId));
-            parent.addView(actions);
-        }
-
-        anchor.setOnLongClickListener(v -> {
-            ArrayList<String> choices = new ArrayList<>();
-            choices.add("Copy");
-            if ("assistant".equals(role) && messageId > 0) choices.add("Regenerate");
-            else if ("user".equals(role) && messageId > 0) choices.add("Edit and resend");
-            new AlertDialog.Builder(this).setItems(choices.toArray(new String[0]), (dialog, index) -> {
-                String action = choices.get(index);
-                if ("Copy".equals(action)) {
-                    ClipboardManager clipboard = (ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                    clipboard.setPrimaryClip(ClipData.newPlainText("Message", content));
-                    toast("Copied to clipboard");
-                } else if ("Regenerate".equals(action)) regenerate(messageId);
-                else if ("Edit and resend".equals(action)) editUserMessage(content, messageId);
-            }).show();
-            return true;
-        });
+        messageAdapter.attachMessageActions(anchor, role, content, messageId);
     }
 
     private void regenerate(long assistantMessageId) {
