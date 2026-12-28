@@ -119,8 +119,11 @@ public final class MemoryBackupManagerTest {
     }
 
     @Test public void exportRejectsPayloadsLargerThanImportLimit() throws Exception {
-        String largeSourceId = repeat("large source reference ", 120000);
-        assertTrue(database.saveMemory("Other", "A compact fact", largeSourceId));
+        String largeSourcePrefix = repeat("source-ref-", 600);
+        for (int i = 0; i < 400; i++) {
+            assertTrue(database.saveMemory("Other", "Compact export fact " + i,
+                    largeSourcePrefix + i));
+        }
         try {
             MemoryBackupManager.write(database, new ByteArrayOutputStream());
             fail("Expected export size validation");
