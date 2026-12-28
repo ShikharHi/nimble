@@ -39,6 +39,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkInfo;
 
 import com.personalai.app.ui.providers.ProviderEditor;
+import com.personalai.app.ui.providers.ProvidersScreen;
 import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationsScreen;
@@ -1331,87 +1332,23 @@ public final class MainActivity extends Activity {
         memoryScreenVisible = false;
         conversationScreenVisible = false;
 
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+        ProvidersScreen screen = new ProvidersScreen(this, BG, SURFACE, BORDER, TEXT, MUTED,
+                ACCENT, db.providers(), activeProviderId, new ProvidersScreen.Listener() {
+                    @Override public void onBack() { closeProviderScreen(); }
+                    @Override public void onAddProvider() { createProvider(); }
+                    @Override public void onUseProvider(ApiConfig config) {
+                        activeProviderId = config.id;
+                        getPreferences(MODE_PRIVATE).edit()
+                                .putString("active_provider", activeProviderId).apply();
+                        showProviders();
+                        toast("Using " + config.name);
+                    }
+                    @Override public void onEditProvider(ApiConfig config) { editProvider(config, false); }
+                    @Override public void onMore(ApiConfig config) { showProviderActions(config); }
+                });
+        root = (LinearLayout) screen.view();
         setContentView(root);
         applyRootInsets(root);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = iconButton("‹", v -> closeProviderScreen());
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        header.addView(text("Model providers", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
-        header.addView(topButton("Add provider", v -> createProvider()),
-                new LinearLayout.LayoutParams(-2, dp(40)));
-        root.addView(header);
-
-        TextView intro = text("Connect an OpenAI-compatible API. Your API token is encrypted and kept on this device.",
-                13, MUTED, false);
-        intro.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
-        introParams.topMargin = dp(5);
-        introParams.bottomMargin = dp(18);
-        root.addView(intro, introParams);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        LinearLayout list = new LinearLayout(this);
-        list.setOrientation(LinearLayout.VERTICAL);
-        List<ApiConfig> providers = db.providers();
-        if (providers.isEmpty()) {
-            TextView emptyTitle = text("No providers connected", 17, TEXT, true);
-            list.addView(emptyTitle);
-            TextView emptyText = text("Add an API endpoint, model ID, and token to start chatting.",
-                    13, MUTED, false);
-            LinearLayout.LayoutParams emptyTextParams = new LinearLayout.LayoutParams(-1, -2);
-            emptyTextParams.topMargin = dp(7);
-            emptyTextParams.bottomMargin = dp(16);
-            list.addView(emptyText, emptyTextParams);
-            list.addView(primaryButton("Add your first provider", v -> createProvider()),
-                    new LinearLayout.LayoutParams(-1, dp(46)));
-        }
-
-        for (ApiConfig config : providers) {
-            boolean active = config.id.equals(activeProviderId);
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setPadding(dp(2), dp(15), dp(2), dp(13));
-            item.setBackgroundColor(Color.TRANSPARENT);
-
-            LinearLayout titleRow = new LinearLayout(this);
-            titleRow.setGravity(Gravity.CENTER_VERTICAL);
-            titleRow.addView(text(config.name, 16, TEXT, true),
-                    new LinearLayout.LayoutParams(0, -2, 1));
-            if (active) titleRow.addView(text("IN USE", 10, ACCENT, true));
-            item.addView(titleRow);
-
-            TextView detail = text(config.model + "\n" + config.baseUrl, 12, MUTED, false);
-            detail.setLineSpacing(dp(3), 1f);
-            LinearLayout.LayoutParams detailParams = new LinearLayout.LayoutParams(-1, -2);
-            detailParams.topMargin = dp(6);
-            item.addView(detail, detailParams);
-
-            LinearLayout actions = new LinearLayout(this);
-            actions.setGravity(Gravity.CENTER_VERTICAL);
-            LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(38));
-            actionsParams.topMargin = dp(8);
-            if (!active) actions.addView(inlineAction("Use", v -> {
-                activeProviderId = config.id;
-                getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
-                showProviders();
-                toast("Using " + config.name);
-            }, ACCENT), new LinearLayout.LayoutParams(-2, dp(38)));
-            actions.addView(inlineAction("Edit", v -> editProvider(config, false), TEXT),
-                    new LinearLayout.LayoutParams(-2, dp(38)));
-            actions.addView(inlineAction("More", v -> showProviderActions(config), MUTED),
-                    new LinearLayout.LayoutParams(-2, dp(38)));
-            item.addView(actions);
-            list.addView(item);
-            addDivider(list);
-        }
-        scroll.addView(list);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
     private void closeProviderScreen() {
