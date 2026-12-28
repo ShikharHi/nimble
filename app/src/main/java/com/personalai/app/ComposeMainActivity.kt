@@ -169,30 +169,6 @@ class ComposeMainActivity : ComponentActivity() {
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
         refreshChats()
-                }
-                override fun onAssistantEmpty() {
-                    isStreaming = false
-                    streamText = ""
-                    inlineError = "The provider returned an empty response."
-                }
-                override fun onAssistantFailed(partialContent: String, messageId: Long, error: String) {
-                    isStreaming = false
-                    streamText = ""
-                    refreshMessages()
-                    inlineError = if (partialContent.isBlank()) "Request failed: " + error else ""
-                }
-                override fun onScrollToBottom() { /* LazyColumn follows the latest item. */ }
-                override fun onQueueMemoryExtraction(config: ApiConfig, targetConversation: String) {
-                    memoryManager.scheduleExtraction(config, targetConversation)
-                    if (memoryManager.isAutomaticSaveEnabled()) memoryStatus = "Memory update queued in the background."
-                }
-                override fun onTitleRefresh() {
-                    refreshChats()
-                    conversationTitle = db.conversationTitle(conversationId)
-                }
-            }
-        )
-        refreshChats()
         refreshMessages()
         setContent {
             PersonalAiComposeTheme(lightTheme = lightTheme) {
