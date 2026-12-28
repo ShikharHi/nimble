@@ -32,6 +32,8 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkInfo;
 
 import com.personalai.app.data.preferences.AppPreferences;
+import com.personalai.app.memory.MemoryManager;
+import com.personalai.app.memory.MemoryBackupManager;
 import com.personalai.app.ui.providers.ProviderEditor;
 import com.personalai.app.ui.providers.ProvidersScreen;
 import com.personalai.app.core.ThemeManager;
@@ -77,6 +79,7 @@ public final class MainActivity extends Activity {
     private SecretStore secrets;
     private OpenAiClient api;
     private LocalEmbeddingEngine embeddingEngine;
+    private MemoryManager memoryManager;
     private Markwon markdown;
     private final ExecutorService background = Executors.newFixedThreadPool(2);
     private LinearLayout root, messageColumn;
@@ -118,6 +121,7 @@ public final class MainActivity extends Activity {
         secrets = new SecretStore(this);
         api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
+        memoryManager = new MemoryManager(this, db, embeddingEngine);
         // Markdown renderer is configured by loadTheme().
         activeProviderId = preferences.shared().getString("active_provider", "");
         List<AppDb.Conversation> chats = db.conversations(false);
@@ -729,9 +733,7 @@ public final class MainActivity extends Activity {
                                 .setMessage("This deletes saved facts and episodic conversation summaries. Chat messages remain in your conversations.")
                                 .setNegativeButton("Cancel", null)
                                 .setPositiveButton("Clear", (dialog, which) -> {
-                                    WorkManager.getInstance(getApplicationContext()).cancelAllWorkByTag("memory-extraction");
-                                    preferences.shared().edit().putString("memory_status", "idle").apply();
-                                    db.clearAllMemory();
+                                    memoryManager.clearAll();
                                     renderMemoryList();
                                     toast("Personal memory cleared.");
                                 }).show();
@@ -747,29 +749,12 @@ public final class MainActivity extends Activity {
     }
 
     private void refreshMemoryWorkStatus() {
-        try {
-            com.google.common.util.concurrent.ListenableFuture<List<WorkInfo>> future =
-                    WorkManager.getInstance(getApplicationContext()).getWorkInfosByTag("memory-extraction");
-            future.addListener(() -> {
-                try {
-                    List<WorkInfo> work = future.get();
-                    boolean active = false;
-                    for (WorkInfo info : work) {
-                        if (info.getState() == WorkInfo.State.RUNNING || info.getState() == WorkInfo.State.ENQUEUED
-                                || info.getState() == WorkInfo.State.BLOCKED) active = true;
-                    }
-                    String savedStatus = preferences.shared().getString("memory_status", "idle");
-                    final String message = active ? "Memory extraction is running in the background."
-                            : ("failed".equals(savedStatus)
-                            ? "A memory update failed after retries. It will retry after a future chat."
-                            : ("success".equals(savedStatus) ? "Memory updated successfully · stored on this device."
-                            : "Your personal context is stored on this device."));
-                    runOnUiThread(() -> {
-                        if (memoryScreenVisible && memoryScreen != null && !destroyed) memoryScreen.setStatus(message);
-                    });
-                } catch (Exception ignored) {}
-            }, background);
-        } catch (Exception ignored) {}
+        if (memoryManager == null) return;
+        memoryManager.refreshWorkStatus(background, message -> runOnUiThread(() -> {
+            if (memoryScreenVisible && memoryScreen != null && !destroyed) {
+                memoryScreen.setStatus(message);
+            }
+        }));
     }
 
     private void renderMemoryList() {
@@ -784,97 +769,55 @@ public final class MainActivity extends Activity {
 
     private void installEmbeddingModel() {
         updateMemoryScreenStatus("Downloading local memory model · 0%");
-        try {
-            background.execute(() -> {
-                try {
-                    embeddingEngine.download(percent -> runOnUiThread(() -> {
-                        if (!destroyed && memoryScreenVisible && memoryScreen != null) memoryScreen.setStatus("Downloading local memory model · " + percent + "%");
-                    }));
-                    preferences.shared().edit().putBoolean("semantic_memory", true).apply();
-                    runOnUiThread(() -> {
-                        if (destroyed) return;
-                        updateMemoryScreenStatus("Local semantic memory ready");
-                        if (memoryScreen != null) {
-                            memoryScreen.setEmbeddingModelInstalled(true);
-                            memoryScreen.setSemanticChecked(true);
-                        }
-                        if (memoryScreenVisible) renderMemoryList();
-                        toast("Local embedding model installed. Indexing saved memories…");
-                    });
-                    indexExistingMemories();
-                } catch (Exception error) {
-                    runOnUiThread(() -> {
-                        if (!destroyed) {
-                            updateMemoryScreenStatus("Semantic model installation failed");
-                            toast(error.getMessage() == null ? "Could not install the local model." : error.getMessage());
-                        }
-                    });
-                }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {
-            toast("Could not start model download.");
-        }
+        memoryManager.downloadAndIndex(background, new MemoryManager.ModelListener() {
+            @Override public void onProgress(int percent) {
+                runOnUiThread(() -> {
+                    if (!destroyed && memoryScreenVisible && memoryScreen != null) {
+                        memoryScreen.setStatus("Downloading local memory model · " + percent + "%");
+                    }
+                });
+            }
+            @Override public void onInstalled() {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updateMemoryScreenStatus("Local semantic model installed · indexing memories…");
+                    if (memoryScreen != null) {
+                        memoryScreen.setEmbeddingModelInstalled(true);
+                        memoryScreen.setSemanticChecked(true);
+                    }
+                    toast("Local embedding model installed. Indexing saved memories…");
+                });
+            }
+            @Override public void onIndexed(int count) {
+                runOnUiThread(() -> {
+                    if (destroyed) return;
+                    updateMemoryScreenStatus("Semantic memory ready");
+                    if (memoryScreenVisible) renderMemoryList();
+                    toast("Indexed " + count + " saved memories on this device.");
+                });
+            }
+            @Override public void onError(String message) {
+                runOnUiThread(() -> {
+                    if (!destroyed) {
+                        updateMemoryScreenStatus("Semantic model installation failed");
+                        toast(message);
+                    }
+                });
+            }
+        });
     }
 
     private void indexExistingMemories() {
-        try {
-            background.execute(() -> {
-                int indexed = 0;
-                for (AppDb.Memory memory : db.memories(null)) {
-                    if (memory.embedding != null) continue;
-                    if (!preferences.shared().getBoolean("semantic_memory", false)
-                            || !embeddingEngine.isInstalled()) break;
-                    try {
-                        float[] vector = embeddingEngine.embed(memory.content);
-                        if (preferences.shared().getBoolean("semantic_memory", false)
-                                && embeddingEngine.isInstalled()) {
-                            db.setMemoryEmbeddingForContent(memory.id, memory.content, vector);
-                            indexed++;
-                        }
-                    } catch (Exception ignored) {
-                        // Keep the memory available to keyword retrieval if local inference fails.
-                    }
-                }
-                for (String[] episode : db.conversationSummariesMissingEmbeddings()) {
-                    if (!preferences.shared().getBoolean("semantic_memory", false)
-                            || !embeddingEngine.isInstalled()) break;
-                    try {
-                        float[] vector = embeddingEngine.embed(episode[1]);
-                        if (preferences.shared().getBoolean("semantic_memory", false)
-                                && embeddingEngine.isInstalled()) {
-                            db.setConversationEmbeddingForSummary(episode[0], episode[1], vector);
-                            indexed++;
-                        }
-                    } catch (Exception ignored) {
-                        // Keep episodic summaries available to keyword retrieval.
-                    }
-                }
-                final int count = indexed;
-                runOnUiThread(() -> {
-                    if (!destroyed) {
-                        statusView.setText("Semantic memory ready");
-                        if (memoryScreenVisible) renderMemoryList();
-                        toast("Indexed " + count + " saved memories on this device.");
-                    }
-                });
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+        memoryManager.indexExistingAsync(background, count -> runOnUiThread(() -> {
+            if (destroyed) return;
+            updateMemoryScreenStatus("Semantic memory ready");
+            if (memoryScreenVisible) renderMemoryList();
+            toast("Indexed " + count + " saved memories on this device.");
+        }));
     }
 
     private void queueMemoryEmbedding(long memoryId, String content) {
-        if (memoryId <= 0 || !embeddingEngine.isInstalled()
-                || !preferences.shared().getBoolean("semantic_memory", false)) return;
-        try {
-            background.execute(() -> {
-                try {
-                    float[] vector = embeddingEngine.embed(content);
-                    if (preferences.shared().getBoolean("semantic_memory", false)
-                            && embeddingEngine.isInstalled()) {
-                        db.setMemoryEmbeddingForContent(memoryId, content, vector);
-                    }
-                } catch (Exception ignored) { /* Keyword search is the safe fallback. */ }
-            });
-        } catch (java.util.concurrent.RejectedExecutionException ignored) {}
+        memoryManager.queueEmbedding(background, memoryId, content);
     }
 
     private void editMemory(AppDb.Memory memory) {
@@ -1102,24 +1045,14 @@ public final class MainActivity extends Activity {
     }
 
     private void queueMemoryExtraction(ApiConfig config, String targetConversation) {
-        if (destroyed || !preferences.shared().getBoolean("auto_memory", true)) return;
-        if (config == null || config.id == null || targetConversation == null) return;
-        Data input = new Data.Builder()
-                .putString("conversation_id", targetConversation)
-                .putString("provider_id", config.id)
-                .build();
-        OneTimeWorkRequest request = new OneTimeWorkRequest.Builder(MemoryExtractionWorker.class)
-                .setInputData(input)
-                .addTag("memory-extraction")
-                .setBackoffCriteria(BackoffPolicy.EXPONENTIAL, 30, TimeUnit.SECONDS)
-                .build();
-        preferences.shared().edit().putString("memory_status", "queued").apply();
-        WorkManager.getInstance(getApplicationContext()).enqueueUniqueWork(
-                "memory-extraction-" + targetConversation,
-                ExistingWorkPolicy.REPLACE,
-                request);
-        if (targetConversation.equals(conversationId)) statusView.setText("Memory update queued");
-        if (memoryScreenVisible) refreshMemoryWorkStatus();
+        if (destroyed || config == null || targetConversation == null) return;
+        memoryManager.scheduleExtraction(config, targetConversation);
+        if (memoryManager.isAutomaticSaveEnabled()) {
+            if (targetConversation.equals(conversationId) && statusView != null) {
+                statusView.setText("Memory update queued");
+            }
+            if (memoryScreenVisible) refreshMemoryWorkStatus();
+        }
     }
 
     private void updateSendButton() {
@@ -1210,62 +1143,20 @@ public final class MainActivity extends Activity {
     }
 
     private void writeMemoryExport(android.net.Uri uri) {
-        try {
-            JSONArray items = new JSONArray();
-            for (AppDb.Memory memory : db.memories(null)) {
-                items.put(new JSONObject()
-                        .put("category", memory.category)
-                        .put("content", memory.content)
-                        .put("source_id", memory.sourceId == null ? "" : memory.sourceId)
-                        .put("pinned", memory.pinned));
-            }
-            JSONObject export = new JSONObject().put("version", 1).put("memories", items);
-            try (java.io.OutputStream output = getContentResolver().openOutputStream(uri)) {
-                if (output == null) throw new IllegalStateException("Could not open the selected file.");
-                output.write(export.toString(2).getBytes(java.nio.charset.StandardCharsets.UTF_8));
-                output.flush();
-            }
-            toast("Exported " + items.length() + " memories.");
+        try (java.io.OutputStream output = getContentResolver().openOutputStream(uri)) {
+            if (output == null) throw new IllegalStateException("Could not open the selected file.");
+            int count = MemoryBackupManager.write(db, output);
+            toast("Exported " + count + " memories.");
         } catch (Exception error) {
             toast("Memory export failed: " + error.getMessage());
         }
     }
 
     private void readMemoryImport(android.net.Uri uri) {
-        try {
-            byte[] jsonBytes;
-            try (java.io.InputStream input = getContentResolver().openInputStream(uri);
-                 java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream()) {
-                if (input == null) throw new IllegalStateException("Could not open the selected file.");
-                byte[] buffer = new byte[8192];
-                int read;
-                int total = 0;
-                while ((read = input.read(buffer)) != -1) {
-                    total += read;
-                    if (total > 2 * 1024 * 1024) throw new IllegalArgumentException("Memory import file is too large (2 MB maximum).");
-                    bytes.write(buffer, 0, read);
-                }
-                jsonBytes = bytes.toByteArray();
-            }
-            JSONObject backup = new JSONObject(new String(jsonBytes, java.nio.charset.StandardCharsets.UTF_8));
-            if (backup.optInt("version", -1) != 1) throw new IllegalArgumentException("Unsupported memory backup version.");
-            JSONArray items = backup.optJSONArray("memories");
-            if (items == null) throw new IllegalArgumentException("This file does not contain a memories array.");
-            int imported = 0;
-            for (int i = 0; i < Math.min(items.length(), 1000); i++) {
-                JSONObject item = items.optJSONObject(i);
-                if (item == null) continue;
-                String content = item.optString("content", "").trim();
-                if (content.isEmpty()) continue;
-                String category = item.optString("category", "Other");
-                String sourceId = item.optString("source_id", "");
-                if (db.saveMemory(category, content, sourceId)) {
-                    long id = db.findMemoryId(content, sourceId);
-                    if (id > 0 && item.optBoolean("pinned", false)) db.toggleMemoryPin(id, true);
-                    queueMemoryEmbedding(id, content);
-                    imported++;
-                }
-            }
+        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
+            if (input == null) throw new IllegalStateException("Could not open the selected file.");
+            int imported = MemoryBackupManager.read(db, input,
+                    (memoryId, content) -> queueMemoryEmbedding(memoryId, content));
             if (memoryScreenVisible) renderMemoryList();
             toast("Imported " + imported + " new memories.");
         } catch (Exception error) {
