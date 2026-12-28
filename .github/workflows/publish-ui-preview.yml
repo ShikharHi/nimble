@@ -113,51 +113,7 @@ jobs:
               echo "$duplicates"
               exit 1
             fi
-            if grep -Ei '(^|/)(minilm|embedding[-_]?model|.*embedding.*)\.onnx        shell: bash
-        run: |
-          set -euo pipefail
-          cd release-assets
-          sha256sum \
-            Personal-AI-Android-arm64-v8a-debug.apk \
-            Personal-AI-Android-armeabi-v7a-debug.apk \
-            Personal-AI-Android-universal-debug.apk > SHA256SUMS.txt
-          arm64_size="$(du -h Personal-AI-Android-arm64-v8a-debug.apk | cut -f1)"
-          armv7_size="$(du -h Personal-AI-Android-armeabi-v7a-debug.apk | cut -f1)"
-          universal_size="$(du -h Personal-AI-Android-universal-debug.apk | cut -f1)"
-          cat > RELEASE_NOTES.md <<EOF
-          ## Personal AI Android — Preview 8
-
-          This preview extracts the navigation drawer, conversation list, provider list, settings screen, reusable controls, and memory list into focused UI components. It centralizes light/dark palettes and adds narrow-screen Robolectric regression coverage while preserving local SQLite data, provider profiles, encrypted API tokens, chat generation, and optional on-device memory embeddings.
-
-          ### Downloads
-          - **Universal APK** (${universal_size}): supports ARM64 and ARMv7; includes native libraries for both ABIs.
-          - **ARM64 APK** (${arm64_size}): smaller download for 64-bit ARM phones.
-          - **ARMv7 APK** (${armv7_size}): for 32-bit ARM phones.
-
-          The universal APK is larger because it contains the ONNX Runtime native library for each supported architecture. The optional embedding model itself is still downloaded only with user consent and is not bundled in any APK. The build excludes x86 libraries.
-
-          ### Validation
-          - All APKs pass Android APK signature verification and include SHA-256 hashes in \`SHA256SUMS.txt\`.
-          - These are installable debug builds signed with the Android debug key, not production/Play Store-signed builds.
-          - Android 7.0 (API 24) or newer is required.
-          EOF
-
-      - name: Publish GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          tag_name: v0.1.0-preview.8
-          target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Personal AI Android v0.1.0 Preview 8 — Modular mobile UI
-          prerelease: true
-          make_latest: false
-          fail_on_unmatched_files: true
-          body_path: release-assets/RELEASE_NOTES.md
-          files: |
-            release-assets/Personal-AI-Android-universal-debug.apk
-            release-assets/Personal-AI-Android-arm64-v8a-debug.apk
-            release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
-            release-assets/SHA256SUMS.txt
- <<< "$entries"; then
+            if grep -Ei '(^|/)(minilm|embedding[-_]?model|.*embedding.*)\.onnx$' <<< "$entries"; then
               echo "Optional embedding model must not be bundled in $apk."
               exit 1
             fi
@@ -178,7 +134,7 @@ jobs:
           cat > RELEASE_NOTES.md <<EOF
           ## Personal AI Android — Preview 8
 
-          This preview extracts the navigation drawer, conversation list, provider list, settings screen, reusable controls, and memory list into focused UI components. It centralizes light/dark palettes and adds narrow-screen Robolectric regression coverage while preserving local SQLite data, provider profiles, encrypted API tokens, chat generation, and optional on-device memory embeddings.
+          This preview extracts the navigation drawer, chat message adapter, conversation list, provider list, settings screen, reusable controls, and memory screen into focused UI components. It centralizes light/dark palettes and adds responsive Robolectric regression coverage while preserving local SQLite data, provider profiles, encrypted API tokens, chat generation, and optional on-device memory embeddings.
 
           ### Downloads
           - **Universal APK** (${universal_size}): supports ARM64 and ARMv7; includes native libraries for both ABIs.
@@ -188,7 +144,7 @@ jobs:
           The universal APK is larger because it contains the ONNX Runtime native library for each supported architecture. The optional embedding model itself is still downloaded only with user consent and is not bundled in any APK. The build excludes x86 libraries.
 
           ### Validation
-          - All APKs pass Android APK signature verification and include SHA-256 hashes in \`SHA256SUMS.txt\`.
+          - All APKs pass Android APK signature verification and include SHA-256 hashes in `SHA256SUMS.txt`.
           - These are installable debug builds signed with the Android debug key, not production/Play Store-signed builds.
           - Android 7.0 (API 24) or newer is required.
           EOF
