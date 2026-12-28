@@ -32,6 +32,7 @@ import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkInfo;
 
 import com.personalai.app.data.preferences.AppPreferences;
+import com.personalai.app.data.repositories.ProviderRepository;
 import com.personalai.app.memory.MemoryManager;
 import com.personalai.app.memory.MemoryBackupManager;
 import com.personalai.app.ui.providers.ProviderEditor;
@@ -76,7 +77,7 @@ public final class MainActivity extends Activity {
     private int ACCENT = Color.rgb(236, 236, 236);
     private AppPreferences preferences;
     private AppDb db;
-    private SecretStore secrets;
+    private ProviderRepository providerRepository;
     private OpenAiClient api;
     private LocalEmbeddingEngine embeddingEngine;
     private MemoryManager memoryManager;
@@ -118,12 +119,12 @@ public final class MainActivity extends Activity {
         loadTheme();
         applyWindowTheme();
         db = new AppDb(this);
-        secrets = new SecretStore(this);
+        providerRepository = new ProviderRepository(db, new SecretStore(this), preferences);
         api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
         memoryManager = new MemoryManager(this, db, embeddingEngine);
         // Markdown renderer is configured by loadTheme().
-        activeProviderId = preferences.shared().getString("active_provider", "");
+        activeProviderId = providerRepository.activeId();
         List<AppDb.Conversation> chats = db.conversations(false);
         conversationId = chats.isEmpty() ? db.createConversation() : chats.get(0).id;
         buildChat();
@@ -458,7 +459,7 @@ public final class MainActivity extends Activity {
 
     private String activeProviderSummary() {
         if (db == null || activeProviderId == null || activeProviderId.isEmpty()) return "No model connected · Open settings";
-        for (ApiConfig config : db.providers()) {
+        for (ApiConfig config : providerRepository.all()) {
             if (activeProviderId.equals(config.id)) return config.name + " · " + config.model;
         }
         return "No model connected · Open settings";
@@ -929,7 +930,7 @@ public final class MainActivity extends Activity {
         conversationScreenVisible = false;
 
         ProvidersScreen screen = new ProvidersScreen(this, BG, SURFACE, BORDER, TEXT, MUTED,
-                ACCENT, db.providers(), activeProviderId, new ProvidersScreen.Listener() {
+                ACCENT, providerRepository.all(), activeProviderId, new ProvidersScreen.Listener() {
                     @Override public void onBack() { closeProviderScreen(); }
                     @Override public void onAddProvider() { createProvider(); }
                     @Override public void onUseProvider(ApiConfig config) {
@@ -970,7 +971,7 @@ public final class MainActivity extends Activity {
                         (dialog, action) -> {
                             if (action == 0) {
                                 activeProviderId = config.id;
-                                preferences.shared().edit().putString("active_provider", activeProviderId).apply();
+                                providerRepository.setActiveId(activeProviderId);
                                 showProviders();
                                 toast("Using " + config.name);
                             } else if (action == 1) editProvider(config, false);
@@ -978,11 +979,10 @@ public final class MainActivity extends Activity {
                             else new AlertDialog.Builder(this).setMessage("Remove " + config.name + "?")
                                     .setNegativeButton("Cancel", null)
                                     .setPositiveButton("Remove", (d, w) -> {
-                                        db.deleteProvider(config.id);
-                                        secrets.remove("token_" + config.id);
+                                        providerRepository.delete(config.id);
                                         if (config.id.equals(activeProviderId)) {
                                             activeProviderId = "";
-                                            preferences.shared().edit().remove("active_provider").apply();
+                                            providerRepository.setActiveId("");
                                         }
                                         showProviders();
                                     }).show();
@@ -995,13 +995,12 @@ public final class MainActivity extends Activity {
         config.systemPrompt = old.systemPrompt; config.headers = old.headers; config.temperature = old.temperature;
         config.maxTokens = old.maxTokens; config.contextWindow = old.contextWindow; config.timeoutSeconds = old.timeoutSeconds;
         config.streaming = old.streaming;
-        try { config.token = secrets.get("token_" + old.id); }
+        try { config.token = providerRepository.readToken(old.id); }
         catch (Exception e) { toast("Could not read the saved token: " + e.getMessage()); return; }
         new ProviderEditor(this, config, create, BG, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
                 new ProviderEditor.Listener() {
                     @Override public void onSave(ApiConfig saved) throws Exception {
-                        secrets.put("token_" + saved.id, saved.token);
-                        db.saveProvider(saved);
+                        providerRepository.save(saved);
                         if (activeProviderId.isEmpty() || create) {
                             activeProviderId = saved.id;
                             preferences.shared().edit().putString("active_provider", activeProviderId).apply();
@@ -1034,14 +1033,12 @@ public final class MainActivity extends Activity {
     }
 
     private ApiConfig activeConfig() {
-        for (ApiConfig config : db.providers()) {
-            if (config.id.equals(activeProviderId)) {
-                try { config.token = secrets.get("token_" + config.id); }
-                catch (Exception e) { toast("Could not read the provider token."); }
-                return config;
-            }
+        try {
+            return providerRepository.activeConfig();
+        } catch (Exception error) {
+            toast("Could not read the provider token.");
+            return null;
         }
-        return null;
     }
 
     private void queueMemoryExtraction(ApiConfig config, String targetConversation) {
