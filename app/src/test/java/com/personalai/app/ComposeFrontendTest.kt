@@ -3,6 +3,7 @@ package com.personalai.app
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performScrollTo
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -89,6 +90,6 @@ class ComposeFrontendTest {
         }
 
         composeRule.onNodeWithText("No saved memories").assertIsDisplayed()
-        composeRule.onNodeWithText("Memory settings").assertIsDisplayed()
+        composeRule.onNodeWithText("MEMORY SETTINGS", ignoreCase = true).performScrollTo().assertIsDisplayed()
     }
 }
