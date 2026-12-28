@@ -596,12 +596,16 @@ class ComposeMainActivity : ComponentActivity() {
             providerDraft = ProviderDraft(UUID.randomUUID().toString(), "My provider", "", "", "", "", "", isNew = true)
             return
         }
-        val token = try { providerRepository.readToken(config.id) } catch (error: Exception) {
+        val providerId = config.id ?: run {
+            toast("This provider has no saved ID. Re-save it in provider settings.")
+            return
+        }
+        val token = try { providerRepository.readToken(providerId) } catch (error: Exception) {
             toast("Could not read the saved token.")
             return
         }
         providerDraft = ProviderDraft(
-            config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "",
+            providerId, config.name ?: "", config.baseUrl ?: "", config.model ?: "",
             token ?: "", config.systemPrompt ?: "", config.headers ?: "",
             config.temperature.toString(), config.maxTokens.toString(), config.timeoutSeconds.toString(),
             config.contextWindow.toString(), config.streaming
@@ -642,8 +646,12 @@ class ComposeMainActivity : ComponentActivity() {
     }
 
     private fun testProviderConfig(config: ApiConfig) {
-        val token = try { providerRepository.readToken(config.id) } catch (_: Exception) { "" }
-        testProvider(ProviderDraft(config.id, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
+        val providerId = config.id ?: run {
+            toast("This provider has no saved ID.")
+            return
+        }
+        val token = try { providerRepository.readToken(providerId) } catch (_: Exception) { "" }
+        testProvider(ProviderDraft(providerId, config.name ?: "", config.baseUrl ?: "", config.model ?: "", token, config.systemPrompt ?: "", config.headers ?: ""))
     }
 
     private fun testProvider(draft: ProviderDraft) {
