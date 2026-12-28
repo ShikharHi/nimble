@@ -21,6 +21,8 @@ public final class ConversationScreenController {
         void onMemory();
         void onSettings();
         void onSelectConversation(String id);
+        void onFilterChanged(String filter);
+        void onSearchResult(String conversationId, long messageId);
         void onCancelGeneration(String id);
         void onCurrentConversationRemoved();
         void onToast(String message);
@@ -56,7 +58,10 @@ public final class ConversationScreenController {
                     @Override public void onMemory() { listener.onMemory(); }
                     @Override public void onSettings() { listener.onSettings(); }
                     @Override public void onSearchAllMessages() { showGlobalSearch(); }
-                    @Override public void onFilterChanged(String filter) { refresh(); }
+                    @Override public void onFilterChanged(String filter) {
+                        ConversationScreenController.this.listener.onFilterChanged(filter);
+                        refresh();
+                    }
                     @Override public void onSelectConversation(AppDb.Conversation item) {
                         if (item.archived) database.unarchive(item.id);
                         listener.onSelectConversation(item.id);
@@ -145,13 +150,23 @@ public final class ConversationScreenController {
         new AlertDialog.Builder(activity).setTitle("Search").setView(query)
                 .setNegativeButton("Cancel", null)
                 .setPositiveButton("Search", (dialog, which) -> {
-                    List<String> results = database.searchMessages(query.getText().toString());
+                    List<AppDb.SearchResult> results =
+                            database.searchMessageResults(query.getText().toString());
                     if (results.isEmpty()) {
                         listener.onToast("No matching messages.");
                     } else {
+                        String[] labels = new String[results.size()];
+                        for (int i = 0; i < results.size(); i++) {
+                            AppDb.SearchResult result = results.get(i);
+                            String snippet = result.content.replaceAll("\\s+", " ").trim();
+                            if (snippet.length() > 120) snippet = snippet.substring(0, 117) + "…";
+                            labels[i] = result.conversationTitle + "\\n" + snippet;
+                        }
                         new AlertDialog.Builder(activity).setTitle("Search results")
-                                .setItems(results.toArray(new String[0]),
-                                        (resultDialog, selected) -> listener.onToast(results.get(selected)))
+                                .setItems(labels, (resultDialog, selected) -> {
+                                    AppDb.SearchResult result = results.get(selected);
+                                    listener.onSearchResult(result.conversationId, result.messageId);
+                                })
                                 .setPositiveButton("Done", null).show();
                     }
                 }).show();
