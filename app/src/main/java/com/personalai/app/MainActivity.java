@@ -713,9 +713,12 @@ public final class MainActivity extends Activity {
         LinearLayout brand = new LinearLayout(this);
         brand.setGravity(Gravity.CENTER_VERTICAL);
         brand.setPadding(dp(8), dp(8), dp(8), dp(14));
-        TextView brandIcon = text("P", 18, BG, true);
+        TextView brandIcon = text("", 18, BG, true);
         brandIcon.setGravity(Gravity.CENTER);
         brandIcon.setBackground(round(ACCENT, 16));
+        android.graphics.drawable.Drawable brandMark = new LineIconDrawable("sparkles", BG);
+        brandMark.setBounds(0, 0, dp(21), dp(21));
+        brandIcon.setCompoundDrawables(null, brandMark, null, null);
         brand.addView(brandIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
         LinearLayout brandCopy = new LinearLayout(this);
         brandCopy.setOrientation(LinearLayout.VERTICAL);
@@ -852,7 +855,7 @@ public final class MainActivity extends Activity {
         android.graphics.drawable.Drawable graphic = new LineIconDrawable(icon, primary ? ACCENT : MUTED);
         int iconSize = dp(20);
         graphic.setBounds(0, 0, iconSize, iconSize);
-        title.setCompoundDrawables(null, graphic, null, null);
+        title.setCompoundDrawables(graphic, null, null, null);
         title.setCompoundDrawablePadding(dp(15));
         row.addView(title, new LinearLayout.LayoutParams(-1, -1));
         row.setOnClickListener(action);
