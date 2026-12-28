@@ -37,14 +37,14 @@ class SearchMemoryTool(private val store: AgentStore) : AgentTool {
     override val definition = ToolDefinition("memory_search", "Search saved personal memories relevant to the current task.",
         listOf(ToolParameter("query", description = "Words or phrase to search for.")))
     override suspend fun execute(arguments: JSONObject, context: ToolContext) =
-        store.searchMemories(arguments.getString("query"), context.task.agentId).joinToString("\n").ifBlank { "No matching saved memories." }
+        store.searchMemories(arguments.getString("query")).joinToString("\n").ifBlank { "No matching saved memories." }
 }
 class SaveMemoryTool(private val store: AgentStore) : AgentTool {
     override val definition = ToolDefinition("memory_save", "Save a durable user fact or preference to local memory. Only save information the user explicitly asks to remember or clearly wants retained.",
         listOf(ToolParameter("category", description = "Short memory category.", required = false),
             ToolParameter("content", description = "One concise factual memory.")), requiresApproval = true)
     override suspend fun execute(arguments: JSONObject, context: ToolContext) =
-        "Saved local memory #${store.saveMemory(context.task.agentId, arguments.optString("category", "General"), arguments.getString("content"))}."
+        "Saved local memory #${store.saveMemory(arguments.optString("category", "General"), arguments.getString("content"))}."
 }
 class CurrentTimeTool : AgentTool {
     override val definition = ToolDefinition("device_time", "Get the current date, time, and time zone on this device.")
