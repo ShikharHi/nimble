@@ -388,7 +388,7 @@ class ComposeMainActivity : ComponentActivity() {
         if (messageId <= 0L) scrollTargetMessageId = -1L
         page = AppPage.Chat
         inlineError = ""
-        isPreparing = chatController.isPreparing
+        isPreparing = chatController.isPreparingForConversation(id)
         isGenerating = chatController.isGenerating
         isStreaming = chatController.isGeneratingForConversation(id)
         streamText = if (isStreaming) chatController.currentDraftText() else ""
@@ -397,31 +397,41 @@ class ComposeMainActivity : ComponentActivity() {
         drawerOpen = false
     }
 
-    private fun sendMessage(raw: String) {
+    private fun sendMessage(raw: String): Boolean {
         val value = raw.trim()
-        if (value.isEmpty()) return
+        if (value.isEmpty()) return false
         if (chatController.isPreparing || chatController.isGenerating) {
             toast("Wait for the current response to finish.")
-            return
+            return false
         }
-        val config = try { providerRepository.activeConfig() } catch (error: Exception) {
-            toast("Could not read the saved provider token.")
-            null
+        val config = try {
+            providerRepository.activeConfig()
+        } catch (error: Exception) {
+            toast("Could not read the saved provider token. Check your provider settings.")
+            return false
         }
-        if (config == null || config.baseUrl.isNullOrBlank() || config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
+        if (config == null || config.baseUrl.isNullOrBlank() ||
+            config.model.isNullOrBlank() || config.token.isNullOrBlank()) {
             toast("Connect a model provider before sending a message.")
             page = AppPage.Providers
-            return
+            return false
+        }
+        try {
+            PersonalizationBuilder.apply(config, preferences)
+        } catch (error: Exception) {
+            toast("Could not prepare your assistant settings: " + (error.message ?: "unknown error"))
+            return false
         }
         db.addMessage(conversationId, "user", value)
         refreshMessages()
         inlineError = ""
         try {
-            PersonalizationBuilder.apply(config, preferences)
             chatController.generate(config, conversationId)
         } catch (error: Exception) {
-            toast(error.message ?: "Could not start the request.")
+            inlineError = "Could not start the request: " + (error.message ?: "unknown error")
+            toast(inlineError)
         }
+        return true
     }
 
     private fun stopGeneration() {
@@ -487,8 +497,13 @@ class ComposeMainActivity : ComponentActivity() {
             refreshProviderState()
             return
         }
-        PersonalizationBuilder.apply(config, preferences)
-        chatController.generate(config, targetConversationId)
+        try {
+            PersonalizationBuilder.apply(config, preferences)
+            chatController.generate(config, targetConversationId)
+        } catch (error: Exception) {
+            inlineError = "Could not start the request: " + (error.message ?: "unknown error")
+            toast(inlineError)
+        }
     }
 
 
