@@ -28,6 +28,7 @@ import androidx.core.view.WindowInsetsCompat;
 import com.personalai.app.data.preferences.AppPreferences;
 import com.personalai.app.data.repositories.ProviderRepository;
 import com.personalai.app.memory.MemoryManager;
+import com.personalai.app.memory.MemoryBackupController;
 import com.personalai.app.memory.MemoryBackupManager;
 import com.personalai.app.chat.ChatController;
 import com.personalai.app.ui.providers.ProviderScreenController;
@@ -70,6 +71,7 @@ public final class MainActivity extends Activity {
     private OpenAiClient api;
     private LocalEmbeddingEngine embeddingEngine;
     private MemoryManager memoryManager;
+    private MemoryBackupController memoryBackupController;
     private ChatController chatController;
     private TextView streamingAssistantView;
     private Markwon markdown;
@@ -108,6 +110,13 @@ public final class MainActivity extends Activity {
         api = new OpenAiClient();
         embeddingEngine = new LocalEmbeddingEngine(this);
         memoryManager = new MemoryManager(this, db, embeddingEngine);
+        memoryBackupController = new MemoryBackupController(this, db, memoryManager, background,
+                new MemoryBackupController.Listener() {
+                    @Override public void onMessage(String message) { toast(message); }
+                    @Override public void onImportCompleted(int count) {
+                        if (memoryScreenVisible) renderMemoryList();
+                    }
+                });
         createChatController();
         // Markdown renderer is configured by loadTheme().
         activeProviderId = providerRepository.activeId();
@@ -558,8 +567,8 @@ public final class MainActivity extends Activity {
                         refreshMessages();
                     }
                     @Override public void onInstallModel() { installEmbeddingModel(); }
-                    @Override public void onExport() { exportMemories(); }
-                    @Override public void onImport() { importMemories(); }
+                    @Override public void onExport() { memoryBackupController.exportMemories(); }
+                    @Override public void onImport() { memoryBackupController.importMemories(); }
                     @Override public void onToast(String message) { toast(message); }
                 });
         root = (LinearLayout) memoryScreenController.show(
@@ -794,50 +803,20 @@ public final class MainActivity extends Activity {
     private static final int REQUEST_EXPORT_MEMORIES = 4101;
     private static final int REQUEST_IMPORT_MEMORIES = 4102;
 
-    private void exportMemories() {
-        Intent intent = new Intent(Intent.ACTION_CREATE_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/json");
-        intent.putExtra(Intent.EXTRA_TITLE, "personal-ai-memories.json");
-        startActivityForResult(intent, REQUEST_EXPORT_MEMORIES);
-    }
 
-    private void importMemories() {
-        Intent intent = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        intent.addCategory(Intent.CATEGORY_OPENABLE);
-        intent.setType("application/json");
-        startActivityForResult(intent, REQUEST_IMPORT_MEMORIES);
-    }
+
+
 
     @Override protected void onActivityResult(int requestCode, int resultCode, Intent data) {
         super.onActivityResult(requestCode, resultCode, data);
-        if (resultCode != RESULT_OK || data == null || data.getData() == null) return;
-        android.net.Uri uri = data.getData();
-        if (requestCode == REQUEST_EXPORT_MEMORIES) writeMemoryExport(uri);
-        else if (requestCode == REQUEST_IMPORT_MEMORIES) readMemoryImport(uri);
-    }
-
-    private void writeMemoryExport(android.net.Uri uri) {
-        try (java.io.OutputStream output = getContentResolver().openOutputStream(uri)) {
-            if (output == null) throw new IllegalStateException("Could not open the selected file.");
-            int count = MemoryBackupManager.write(db, output);
-            toast("Exported " + count + " memories.");
-        } catch (Exception error) {
-            toast("Memory export failed: " + error.getMessage());
+        if (memoryBackupController != null) {
+            memoryBackupController.onActivityResult(requestCode, resultCode, data);
         }
     }
 
-    private void readMemoryImport(android.net.Uri uri) {
-        try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
-            if (input == null) throw new IllegalStateException("Could not open the selected file.");
-            int imported = MemoryBackupManager.read(db, input,
-                    (memoryId, content) -> memoryManager.queueEmbedding(background, memoryId, content));
-            if (memoryScreenVisible) renderMemoryList();
-            toast("Imported " + imported + " new memories.");
-        } catch (Exception error) {
-            toast("Memory import failed: " + error.getMessage());
-        }
-    }
+
+
+
 
     @Override public void onBackPressed() {
         if (navigationDrawer != null) {
