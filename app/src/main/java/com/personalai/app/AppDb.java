@@ -173,7 +173,7 @@ public final class AppDb extends SQLiteOpenHelper {
                 "id=(SELECT id FROM messages WHERE conversation_id=? AND role='assistant' ORDER BY id DESC LIMIT 1)",
                 new String[]{conversationId});
     }
-    boolean editUserMessageAndDeleteFollowing(String conversationId, long messageId, String content) {
+    public boolean editUserMessageAndDeleteFollowing(String conversationId, long messageId, String content) {
         if (content == null || content.trim().isEmpty()) return false;
         SQLiteDatabase db = getWritableDatabase();
         db.beginTransaction();
