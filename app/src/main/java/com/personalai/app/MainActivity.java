@@ -41,6 +41,7 @@ import androidx.work.WorkInfo;
 import com.personalai.app.ui.providers.ProviderEditor;
 import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
+import com.personalai.app.ui.conversations.ConversationsScreen;
 import com.personalai.app.ui.components.LineIconDrawable;
 import com.personalai.app.ui.components.AppButton;
 import com.personalai.app.ui.components.AppTextField;
@@ -94,8 +95,7 @@ public final class MainActivity extends Activity {
     private StringBuilder draft = new StringBuilder();
     private boolean memoryScreenVisible;
     private boolean conversationScreenVisible;
-    private EditText conversationSearchField;
-    private LinearLayout conversationList;
+    private ConversationsScreen conversationsScreen;
     private String conversationFilter = "All";
     private boolean settingsScreenVisible;
     private boolean providerScreenVisible;
@@ -724,137 +724,43 @@ public final class MainActivity extends Activity {
         memoryScreenVisible = false;
         settingsScreenVisible = false;
         providerScreenVisible = false;
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
-        root.setPadding(dp(14), dp(10), dp(14), dp(12));
+        conversationsScreen = new ConversationsScreen(this, BG, SURFACE, SURFACE_HIGH, BORDER,
+                TEXT, MUTED, ACCENT, conversationFilter,
+                () -> db.conversations(true), new ConversationsScreen.Listener() {
+                    @Override public void onBack() {
+                        conversationScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                    }
+                    @Override public void onNewChat() {
+                        conversationId = db.createConversation();
+                        conversationScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                    }
+                    @Override public void onMemory() { showMemories(); }
+                    @Override public void onSettings() { showSettings(); }
+                    @Override public void onSearchAllMessages() { showGlobalSearch(); }
+                    @Override public void onFilterChanged(String filter) { conversationFilter = filter; }
+                    @Override public void onSelectConversation(AppDb.Conversation item) {
+                        if (item.archived) db.unarchive(item.id);
+                        conversationId = item.id;
+                        conversationScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                    }
+                    @Override public void onConversationLongPress(AppDb.Conversation item) {
+                        showConversationActions(item);
+                    }
+                });
+        root = (LinearLayout) conversationsScreen.view();
         setContentView(root);
         applyRootInsets(root);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = iconButton("‹", v -> {
-            conversationScreenVisible = false;
-            buildChat();
-            refreshMessages();
-        });
-        back.setTextSize(24);
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
-        header.addView(text("Chats", 22, TEXT, true), new LinearLayout.LayoutParams(0, dp(48), 1));
-        Button create = primaryButton("New chat", v -> {
-            conversationId = db.createConversation();
-            conversationScreenVisible = false;
-            buildChat();
-            refreshMessages();
-        });
-        header.addView(create, new LinearLayout.LayoutParams(-2, dp(42)));
-        root.addView(header);
-
-        LinearLayout shortcutRow = new LinearLayout(this);
-        shortcutRow.setOrientation(LinearLayout.HORIZONTAL);
-        Button memoryShortcut = topButton("✦  Memory", v -> showMemories());
-        Button settingsShortcut = topButton("⚙  Settings", v -> showSettings());
-        shortcutRow.addView(memoryShortcut, new LinearLayout.LayoutParams(0, dp(42), 1));
-        LinearLayout.LayoutParams settingsParams = new LinearLayout.LayoutParams(0, dp(42), 1);
-        settingsParams.leftMargin = dp(8);
-        shortcutRow.addView(settingsShortcut, settingsParams);
-        LinearLayout.LayoutParams shortcutsParams = new LinearLayout.LayoutParams(-1, -2);
-        shortcutsParams.topMargin = dp(8);
-        root.addView(shortcutRow, shortcutsParams);
-
-        conversationSearchField = editField("", false);
-        conversationSearchField.setHint("Search conversations");
-        LinearLayout.LayoutParams searchParams = new LinearLayout.LayoutParams(-1, dp(50));
-        searchParams.topMargin = dp(14);
-        root.addView(conversationSearchField, searchParams);
-
-        HorizontalScrollView filterScroll = new HorizontalScrollView(this);
-        filterScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout filters = new LinearLayout(this);
-        filters.setGravity(Gravity.CENTER_VERTICAL);
-        for (String filter : new String[]{"All", "Pinned", "Archived"}) {
-            Button chip = topButton(filter, v -> {
-                conversationFilter = filter;
-                updateChipGroup(filters, filter);
-                renderConversationList();
-            });
-            boolean selected = filter.equals(conversationFilter);
-            chip.setTextColor(selected ? BG : TEXT);
-            chip.setBackground(selected ? round(ACCENT, 22) : roundStroke(SURFACE, 22, BORDER));
-            LinearLayout.LayoutParams chipParams = new LinearLayout.LayoutParams(-2, dp(38));
-            chipParams.rightMargin = dp(8);
-            filters.addView(chip, chipParams);
-        }
-        filterScroll.addView(filters);
-        LinearLayout.LayoutParams filterParams = new LinearLayout.LayoutParams(-1, dp(44));
-        filterParams.topMargin = dp(10);
-        root.addView(filterScroll, filterParams);
-
-        root.addView(topButton("Search all messages  →", v -> showGlobalSearch()),
-                new LinearLayout.LayoutParams(-1, dp(44)));
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setFillViewport(true);
-        conversationList = column();
-        conversationList.setPadding(0, dp(12), 0, dp(18));
-        scroll.addView(conversationList);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
-        conversationSearchField.addTextChangedListener(new TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
-            @Override public void onTextChanged(CharSequence s, int start, int before, int count) { renderConversationList(); }
-            @Override public void afterTextChanged(Editable s) {}
-        });
-        renderConversationList();
     }
 
     private void renderConversationList() {
-        if (!conversationScreenVisible || conversationList == null) return;
-        conversationList.removeAllViews();
-        String query = conversationSearchField == null ? "" : conversationSearchField.getText().toString().trim().toLowerCase(Locale.ROOT);
-        List<AppDb.Conversation> items = db.conversations(true);
-        int shown = 0;
-        for (AppDb.Conversation item : items) {
-            if ("Archived".equals(conversationFilter) && !item.archived) continue;
-            if ("Pinned".equals(conversationFilter) && (!item.pinned || item.archived)) continue;
-            if ("All".equals(conversationFilter) && item.archived) continue;
-            if (!query.isEmpty() && !item.title.toLowerCase(Locale.ROOT).contains(query)) continue;
-            shown++;
-
-            LinearLayout row = new LinearLayout(this);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(6), dp(14), dp(6), dp(14));
-            row.setBackground(rippleBackground(Color.TRANSPARENT, 8, Color.TRANSPARENT));
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
-            conversationList.addView(row, rowParams);
-
-            LinearLayout details = new LinearLayout(this);
-            details.setOrientation(LinearLayout.VERTICAL);
-            TextView title = text((item.pinned ? "★  " : "") + item.title, 15, TEXT, true);
-            title.setMaxLines(1);
-            title.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            TextView subtitle = text(item.archived ? "Archived conversation" : "Tap to continue", 11, MUTED, false);
-            LinearLayout.LayoutParams subtitleParams = new LinearLayout.LayoutParams(-1, -2);
-            subtitleParams.topMargin = dp(5);
-            details.addView(title);
-            details.addView(subtitle, subtitleParams);
-            row.addView(details, new LinearLayout.LayoutParams(0, -2, 1));
-            row.setOnClickListener(v -> {
-                if (item.archived) db.unarchive(item.id);
-                conversationId = item.id;
-                conversationScreenVisible = false;
-                buildChat();
-                refreshMessages();
-            });
-            row.setOnLongClickListener(v -> { showConversationActions(item); return true; });
-            addDivider(conversationList);
-        }
-        if (shown == 0) {
-            TextView empty = text(query.isEmpty() ? "No conversations here yet.\nStart a new chat to see it here."
-                    : "No conversations match this search.", 14, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(22), dp(48), dp(22), dp(48));
-            conversationList.addView(empty, new LinearLayout.LayoutParams(-1, -2));
-        }
+        if (!conversationScreenVisible || conversationsScreen == null) return;
+        conversationsScreen.refresh();
     }
 
     private void showConversationActions(AppDb.Conversation item) {
