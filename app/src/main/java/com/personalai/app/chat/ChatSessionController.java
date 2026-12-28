@@ -246,7 +246,7 @@ public final class ChatSessionController implements AutoCloseable {
             listener.onOpenProviders();
             return;
         }
-        PersonalizationBuilder.apply(config, nullSafePreferences);
+        PersonalizationBuilder.apply(config, preferences);
         chatController.generate(config, conversationId);
     }
 
