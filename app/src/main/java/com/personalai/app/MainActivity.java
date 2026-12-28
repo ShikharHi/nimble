@@ -421,7 +421,7 @@ public final class MainActivity extends Activity {
                         buildChat();
                         refreshMessages();
                     }
-                    @Override public void onSearch() { showGlobalSearch(); }
+                    @Override public void onSearch() { openGlobalSearch(); }
                     @Override public void onShowConversations() { showConversations(); }
                     @Override public void onSelectConversation(AppDb.Conversation item) {
                         conversationId = item.id;
@@ -429,7 +429,7 @@ public final class MainActivity extends Activity {
                         refreshMessages();
                     }
                     @Override public void onConversationLongPress(AppDb.Conversation item) {
-                        showConversationActions(item);
+                        openConversationActions(item);
                     }
                     @Override public void onMemory() { showMemories(); }
                     @Override public void onProviders() { showProviders(); }
@@ -449,7 +449,14 @@ public final class MainActivity extends Activity {
         memoryScreenVisible = false;
         settingsScreenVisible = false;
         providerScreenVisible = false;
-        conversationScreenController = new ConversationScreenController(this, db,
+        conversationScreenController = createConversationScreenController();
+        root = (LinearLayout) conversationScreenController.show(conversationId, conversationFilter);
+        setContentView(root);
+        applyRootInsets(root);
+    }
+
+    private ConversationScreenController createConversationScreenController() {
+        return new ConversationScreenController(this, db,
                 BG, SURFACE, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
                 new ConversationScreenController.Listener() {
                     @Override public void onBack() {
@@ -497,9 +504,21 @@ public final class MainActivity extends Activity {
                     }
                     @Override public void onToast(String message) { toast(message); }
                 });
-        root = (LinearLayout) conversationScreenController.show(conversationId, conversationFilter);
-        setContentView(root);
-        applyRootInsets(root);
+    }
+
+    private ConversationScreenController conversationController() {
+        if (conversationScreenController == null) {
+            conversationScreenController = createConversationScreenController();
+        }
+        return conversationScreenController;
+    }
+
+    private void openGlobalSearch() {
+        conversationController().showGlobalSearch();
+    }
+
+    private void openConversationActions(AppDb.Conversation item) {
+        conversationController().showActions(item, conversationId);
     }
 
     private void renderConversationList() {
