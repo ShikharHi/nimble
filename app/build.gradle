@@ -24,7 +24,9 @@ android {
             enable true
             reset()
             include 'armeabi-v7a', 'arm64-v8a'
-            universalApk false
+            // Keep the smaller ABI-specific downloads and also produce one APK
+            // that can be installed on either supported ARM architecture.
+            universalApk true
         }
     }
 
