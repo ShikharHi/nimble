@@ -5,7 +5,7 @@ public final class LineIconDrawable extends android.graphics.drawable.Drawable {
         private final int color;
         private final android.graphics.Paint paint = new android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG);
 
-        LineIconDrawable(String name, int color) {
+    public LineIconDrawable(String name, int color) {
             this.name = name;
             this.color = color;
         }
