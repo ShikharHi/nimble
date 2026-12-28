@@ -48,7 +48,7 @@ public final class MemoryScreen {
     public MemoryScreen(Activity activity, int background, int surface, int surfaceHigh,
                         int border, int textColor, int mutedColor, int accentColor, int dangerColor,
                         boolean recallEnabled, boolean automaticEnabled, boolean semanticEnabled,
-                        boolean modelInstalled, String statusText, MemoryListView memoryList,
+                        boolean modelInstalled, String statusText, String initialCategory, MemoryListView memoryList,
                         Listener listener) {
         this.activity = activity;
         this.background = background;
@@ -61,6 +61,7 @@ public final class MemoryScreen {
         this.dangerColor = dangerColor;
         this.memoryList = memoryList;
         this.listener = listener;
+        this.categoryFilter = initialCategory == null ? "All" : initialCategory;
 
         LinearLayout page = new LinearLayout(activity);
         page.setOrientation(LinearLayout.VERTICAL);
