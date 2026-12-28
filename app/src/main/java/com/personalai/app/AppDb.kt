@@ -13,12 +13,13 @@ import java.util.Date
 import java.util.Locale
 import java.util.UUID
 import kotlin.math.sqrt
+import com.personalai.app.agent.storage.AgentMemoryRepository
 
 /**
  * Kotlin-owned local persistence. The database name and schema versions remain unchanged
  * so conversations, providers, memories, and their optional vectors survive app upgrades.
  */
-class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "personal_ai.db", null, 3) {
+class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "personal_ai.db", null, 4), AgentMemoryRepository {
     class Conversation {
         @JvmField var id: String = ""
         @JvmField var title: String = ""
@@ -53,7 +54,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         db.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)")
         db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
         db.execSQL("CREATE INDEX messages_conversation_idx ON messages(conversation_id, id)")
-        db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)")
+        db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB, agent_id TEXT NOT NULL DEFAULT 'default')")
         db.execSQL("CREATE INDEX memories_category_idx ON memories(category)")
         db.execSQL("CREATE TABLE providers (id TEXT PRIMARY KEY, config_json TEXT NOT NULL)")
         db.execSQL("PRAGMA foreign_keys=ON")
@@ -62,6 +63,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
     override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
         if (oldVersion < 2) db.execSQL("ALTER TABLE memories ADD COLUMN embedding BLOB")
         if (oldVersion < 3) db.execSQL("ALTER TABLE conversations ADD COLUMN embedding BLOB")
+        if (oldVersion < 4) db.execSQL("ALTER TABLE memories ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'default'")
     }
 
     fun createConversation(): String {
@@ -347,11 +349,45 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
             }
             db.insertOrThrow("memories", null, ContentValues().apply {
                 put("category", cleanCategory); put("content", cleanContent)
-                put("source_id", sourceId ?: ""); put("updated_at", System.currentTimeMillis())
+                put("source_id", sourceId ?: ""); put("updated_at", System.currentTimeMillis()); put("agent_id", "default")
             })
             db.setTransactionSuccessful()
             return true
         } finally { db.endTransaction() }
+    }
+
+    override fun saveAgentMemory(agentId: String, category: String, content: String): Long {
+        require(agentId.isNotBlank() && content.isNotBlank() && content.length <= 2000) {
+            "Memory must contain 1–2,000 characters and have an agent ID."
+        }
+        val cleanCategory = category.trim().take(40).ifBlank { "General" }
+        val cleanContent = content.trim()
+        val db = writableDatabase
+        db.beginTransaction()
+        try {
+            val existing = mutableListOf<String>()
+            db.query("memories", arrayOf("content"), "agent_id=?", arrayOf(agentId), null, null, null).use {
+                while (it.moveToNext()) existing += it.getString(0)
+            }
+            require(!MemoryDeduplicator.isDuplicate(existing, cleanContent)) { "That memory is already saved." }
+            val id = db.insertOrThrow("memories", null, ContentValues().apply {
+                put("agent_id", agentId); put("category", cleanCategory); put("content", cleanContent)
+                put("source_id", "agent:" + agentId); put("updated_at", System.currentTimeMillis())
+            })
+            db.setTransactionSuccessful()
+            return id
+        } finally { db.endTransaction() }
+    }
+
+    override fun searchAgentMemories(query: String, agentId: String, limit: Int): List<String> {
+        val rows = mutableListOf<String>()
+        val term = "%" + query.take(100) + "%"
+        readableDatabase.query("memories", arrayOf("category", "content"),
+            "agent_id=? AND (content LIKE ? OR category LIKE ?)",
+            arrayOf(agentId, term, term), null, null, "pinned DESC, updated_at DESC",
+            limit.coerceIn(1, 20).toString()
+        ).use { while (it.moveToNext()) rows += "- [${it.getString(0)}] ${it.getString(1)}" }
+        return rows
     }
 
     fun updateMemory(id: Long, category: String, content: String) {
