@@ -1,4 +1,4 @@
-name: Publish third Android UI preview
+name: Publish fourth Android UI preview
 
 on:
   workflow_run:
@@ -52,21 +52,23 @@ jobs:
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-preview.3
+          tag_name: v0.1.0-preview.4
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Personal AI Android v0.1.0 Preview 3 — Chat UI refresh
+          name: Personal AI Android v0.1.0 Preview 4 — Mobile navigation refresh
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            ## Personal AI Android — Preview 3
+            ## Personal AI Android — Preview 4
 
-            This preview contains the merged ChatGPT-inspired native Android UI refresh.
+            This preview contains the improved native chat experience and the new mobile navigation drawer.
 
             ### What's improved
             - Neutral ChatGPT-inspired dark and light palettes.
             - Refreshed chat header, first-chat state, message layout, and pinned composer.
             - Compact copy and regenerate actions.
+- A slide-out navigation drawer with recent chats, search, memory, providers, and settings.
+- Removed redundant top-bar menus and the non-functional composer plus button.
             - Consistent navigation and styling across Chats, Memory, Settings, and provider screens.
 
             ### Downloads
