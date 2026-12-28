@@ -42,6 +42,8 @@ import com.personalai.app.ui.providers.ProviderEditor;
 import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.components.LineIconDrawable;
+import com.personalai.app.ui.components.AppButton;
+import com.personalai.app.ui.components.AppTextField;
 
 import io.noties.markwon.Markwon;
 import io.noties.markwon.ext.tables.TablePlugin;
@@ -1840,11 +1842,7 @@ public final class MainActivity extends Activity {
     }
 
     private Button primaryButton(String label, View.OnClickListener action) {
-        Button button = topButton(label, action);
-        button.setTextColor(BG);
-        button.setTypeface(Typeface.DEFAULT, Typeface.BOLD);
-        button.setBackground(round(ACCENT, 15));
-        return button;
+        return AppButton.primary(this, label, action, ACCENT, BG, ACCENT);
     }
 
     private EditText addField(LinearLayout parent, String hint, String value, boolean multiline) {
@@ -1853,24 +1851,7 @@ public final class MainActivity extends Activity {
         params.bottomMargin = dp(8); parent.addView(field, params); return field;
     }
     private EditText editField(String value, boolean multiline) {
-        EditText field = new EditText(this);
-        field.setTextColor(TEXT);
-        field.setHintTextColor(MUTED);
-        field.setTextSize(15);
-        field.setSingleLine(!multiline);
-        field.setText(value == null ? "" : value);
-        field.setPadding(dp(13), dp(11), dp(13), dp(11));
-        field.setBackground(roundStroke(SURFACE_HIGH, 9, BORDER));
-        field.setHighlightColor(ACCENT);
-        if (multiline) {
-            field.setMinLines(3);
-            field.setMaxLines(6);
-            field.setGravity(Gravity.TOP | Gravity.START);
-        } else {
-            field.setMinHeight(dp(48));
-            field.setGravity(Gravity.CENTER_VERTICAL);
-        }
-        return field;
+        return AppTextField.create(this, value, multiline, TEXT, MUTED, SURFACE_HIGH, BORDER);
     }
     private LinearLayout column() {
         LinearLayout layout = new LinearLayout(this);
@@ -1879,24 +1860,7 @@ public final class MainActivity extends Activity {
         return layout;
     }
     private Button iconButton(String label, View.OnClickListener action) {
-        Button button = new Button(this);
-        button.setText("");
-        button.setTextColor(TEXT);
-        button.setAllCaps(false);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(dp(44));
-        button.setPadding(0, 0, 0, 0);
-        button.setGravity(Gravity.CENTER);
-        button.setIncludeFontPadding(false);
-        button.setBackground(rippleBackground(Color.TRANSPARENT, 22, Color.TRANSPARENT));
-        button.setStateListAnimator(null);
-        button.setFocusable(true);
-        button.setContentDescription(label);
-        button.setCompoundDrawablePadding(0);
-        setIconButtonGraphic(button, iconNameForLabel(label));
-        button.setOnClickListener(action);
-        return button;
+        return AppButton.icon(this, label, action, TEXT, ACCENT, SURFACE, BORDER);
     }
 
     private String iconNameForLabel(String label) {
@@ -1915,31 +1879,11 @@ public final class MainActivity extends Activity {
     }
 
     private void setIconButtonGraphic(Button button, String name, int color) {
-        android.graphics.drawable.Drawable icon = new LineIconDrawable(name, color);
-        int size = dp(22);
-        icon.setBounds(0, 0, size, size);
-        button.setCompoundDrawables(null, icon, null, null);
-        button.setText("");
+        AppButton.setIcon(button, name, color, this);
     }
 
     private Button topButton(String label, View.OnClickListener action) {
-        Button button = new Button(this);
-        button.setText(label);
-        button.setTextSize(13);
-        button.setTextColor(TEXT);
-        button.setAllCaps(false);
-        button.setMinWidth(0);
-        button.setMinimumWidth(0);
-        button.setMinHeight(dp(40));
-        button.setPadding(dp(12), 0, dp(12), 0);
-        button.setGravity(Gravity.CENTER);
-        button.setIncludeFontPadding(false);
-        button.setBackground(rippleBackground(SURFACE, 14, BORDER));
-        button.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        button.setStateListAnimator(null);
-        button.setFocusable(true);
-        button.setOnClickListener(action);
-        return button;
+        return AppButton.text(this, label, action, TEXT, SURFACE, ACCENT, BORDER);
     }
     private TextView text(String value, int size, int color, boolean bold) {
         TextView view = new TextView(this); view.setText(value); view.setTextSize(size); view.setTextColor(color);
