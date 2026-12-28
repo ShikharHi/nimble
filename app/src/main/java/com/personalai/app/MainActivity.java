@@ -44,6 +44,7 @@ import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationsScreen;
 import com.personalai.app.ui.settings.SettingsScreen;
+import com.personalai.app.ui.memory.MemoryListView;
 import com.personalai.app.ui.components.LineIconDrawable;
 import com.personalai.app.ui.components.AppButton;
 import com.personalai.app.ui.components.AppTextField;
@@ -104,7 +105,7 @@ public final class MainActivity extends Activity {
     private boolean providerReturnToSettings;
     private boolean memoryReturnToSettings;
     private EditText memorySearchField;
-    private LinearLayout memoryList;
+    private MemoryListView memoryListView;
     private String memoryCategoryFilter = "All";
 
     @Override protected void onCreate(Bundle state) {
@@ -1005,10 +1006,33 @@ public final class MainActivity extends Activity {
 
         ScrollView listScroll = new ScrollView(this);
         listScroll.setFillViewport(true);
-        memoryList = new LinearLayout(this);
-        memoryList.setOrientation(LinearLayout.VERTICAL);
-        memoryList.setPadding(0, dp(12), 0, dp(18));
-        listScroll.addView(memoryList);
+        memoryListView = new MemoryListView(this, SURFACE, BORDER, TEXT, MUTED, ACCENT,
+                Color.rgb(226, 132, 132), new MemoryListView.DataSource() {
+                    @Override public List<AppDb.Memory> search(String query) { return db.memories(query); }
+                    @Override public String conversationTitle(String id) { return db.conversationTitle(id); }
+                }, new MemoryListView.Listener() {
+                    @Override public void onTogglePin(AppDb.Memory memory) {
+                        db.toggleMemoryPin(memory.id, !memory.pinned);
+                        renderMemoryList();
+                    }
+                    @Override public void onEdit(AppDb.Memory memory) { editMemory(memory); }
+                    @Override public void onDelete(AppDb.Memory memory) {
+                        new AlertDialog.Builder(MainActivity.this).setMessage("Delete this memory?")
+                                .setNegativeButton("Cancel", null)
+                                .setPositiveButton("Delete", (dialog, which) -> {
+                                    db.deleteMemory(memory.id);
+                                    renderMemoryList();
+                                }).show();
+                    }
+                    @Override public void onOpenSource(AppDb.Memory memory) {
+                        memoryScreenVisible = false;
+                        settingsScreenVisible = false;
+                        conversationId = memory.sourceId;
+                        buildChat();
+                        refreshMessages();
+                    }
+                });
+        listScroll.addView(memoryListView.view());
         root.addView(listScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         memorySearchField.addTextChangedListener(new TextWatcher() {
@@ -1047,76 +1071,9 @@ public final class MainActivity extends Activity {
     }
 
     private void renderMemoryList() {
-        if (!memoryScreenVisible || memoryList == null) return;
-        memoryList.removeAllViews();
+        if (!memoryScreenVisible || memoryListView == null) return;
         String query = memorySearchField == null ? "" : memorySearchField.getText().toString();
-        List<AppDb.Memory> items = db.memories(query);
-        int shown = 0;
-        for (AppDb.Memory memory : items) {
-            if (!"All".equals(memoryCategoryFilter) && !memoryCategoryFilter.equalsIgnoreCase(memory.category)) continue;
-            shown++;
-            LinearLayout item = new LinearLayout(this);
-            item.setOrientation(LinearLayout.VERTICAL);
-            item.setPadding(dp(2), dp(14), dp(2), dp(12));
-            item.setBackgroundColor(Color.TRANSPARENT);
-            LinearLayout.LayoutParams itemParams = new LinearLayout.LayoutParams(-1, -2);
-            memoryList.addView(item, itemParams);
-
-            LinearLayout title = new LinearLayout(this);
-            title.setGravity(Gravity.CENTER_VERTICAL);
-            TextView category = text(memory.category, 11, ACCENT, true);
-            title.addView(category, new LinearLayout.LayoutParams(0, -2, 1));
-            if (memory.pinned) {
-                TextView pinned = text("PINNED", 10, MUTED, true);
-                pinned.setPadding(dp(6), dp(3), dp(6), dp(3));
-                pinned.setBackgroundColor(Color.TRANSPARENT);
-                title.addView(pinned);
-            }
-            item.addView(title);
-
-            TextView fact = text(memory.content, 15, TEXT, false);
-            fact.setPadding(0, dp(9), 0, dp(9));
-            fact.setLineSpacing(dp(3), 1f);
-            fact.setTextIsSelectable(true);
-            item.addView(fact);
-
-            if (memory.sourceId != null && !memory.sourceId.isEmpty()) {
-                String sourceTitle = db.conversationTitle(memory.sourceId);
-                TextView source = text(sourceTitle.isEmpty() ? "Source conversation unavailable"
-                        : "↗  " + sourceTitle, 11, MUTED, false);
-                if (!sourceTitle.isEmpty()) source.setOnClickListener(v -> {
-                    memoryScreenVisible = false;
-                    settingsScreenVisible = false;
-                    conversationId = memory.sourceId;
-                    buildChat();
-                    refreshMessages();
-                });
-                item.addView(source);
-            }
-
-            LinearLayout actions = new LinearLayout(this);
-            actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-            actions.setPadding(0, dp(7), 0, 0);
-            actions.addView(inlineAction(memory.pinned ? "Unpin" : "Pin",
-                    v -> { db.toggleMemoryPin(memory.id, !memory.pinned); renderMemoryList(); }, TEXT), wrap());
-            actions.addView(inlineAction("Edit", v -> editMemory(memory), TEXT), wrap());
-            TextView delete = inlineAction("Delete", v -> new AlertDialog.Builder(this)
-                    .setMessage("Delete this memory?")
-                    .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete", (dialog, which) -> { db.deleteMemory(memory.id); renderMemoryList(); }).show(),
-                    Color.rgb(226, 132, 132));
-            actions.addView(delete, wrap());
-            item.addView(actions);
-            addDivider(memoryList);
-        }
-        if (shown == 0) {
-            TextView empty = text(query.trim().isEmpty()
-                    ? "No saved memories yet. Useful facts can be extracted after chats, or added manually."
-                    : "No memories match this search.", 14, MUTED, false);
-            empty.setGravity(Gravity.CENTER);
-            empty.setPadding(dp(20), dp(40), dp(20), dp(40));
-            memoryList.addView(empty, new LinearLayout.LayoutParams(-1, -2));
-        }
+        memoryListView.refresh(query, memoryCategoryFilter);
     }
 
     private void installEmbeddingModel() {
