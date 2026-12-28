@@ -28,7 +28,7 @@ class OpenAiCompatibleAgentModel {
                 readTimeout = provider.timeoutSeconds.coerceIn(10, 300) * 1000
                 doOutput = true
                 setRequestProperty("Content-Type", "application/json")
-                if (provider.apiKey.isNotBlank()) setRequestProperty("Authorization", "Bearer ${provider.apiKey}")
+                setRequestProperty("Authorization", "Bearer ${provider.apiKey}")
                 provider.headers.forEach { (key, value) ->
                     require(key.matches(Regex("[A-Za-z0-9-]{1,64}"))) { "Invalid provider header name." }
                     require(!key.equals("Authorization", true)) { "Authorization header is managed securely." }

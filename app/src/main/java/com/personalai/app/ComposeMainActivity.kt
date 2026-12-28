@@ -404,7 +404,7 @@ class ComposeMainActivity : ComponentActivity() {
         inlineError = ""
         isPreparing = false
         isPreparingForVisibleConversation = false
-        isGenerating = agentJob?.isActive == true
+        isGenerating = agentJob?.isActive == true && agentConversationId == id
         isStreaming = false
         streamText = ""
         statusText = if (isGenerating) "Nimble is working…" else ""
@@ -847,6 +847,7 @@ class ComposeMainActivity : ComponentActivity() {
         hasBeenDestroyed = true
         approvalDialog?.dismiss()
         if (::chatController.isInitialized) chatController.close()
+        agentJob?.cancel()
         if (::agentBackend.isInitialized) agentBackend.close()
         background.shutdownNow()
         if (::embeddingEngine.isInitialized) embeddingEngine.close()
