@@ -410,7 +410,7 @@ public final class MainActivity extends Activity {
                 TEXT, MUTED, ACCENT, db.conversations(false), conversationId,
                 new NavigationDrawer.Listener() {
                     @Override public void onNewChat() {
-                        if (generating || preparingRequest) {
+                        if (chatController != null && (chatController.isGenerating() || chatController.isPreparing())) {
                             toast("Finish the current response before starting a new chat.");
                             return;
                         }
