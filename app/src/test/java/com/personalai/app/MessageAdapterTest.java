@@ -49,6 +49,7 @@ public final class MessageAdapterTest {
 
         adapter.render(Arrays.asList(message));
         assertNotNull(findText(container, "A helpful response"));
+        assertNotNull(adapter.rowForMessage(12L));
         findText(container, "Copy").performClick();
         findText(container, "Regenerate").performClick();
 
