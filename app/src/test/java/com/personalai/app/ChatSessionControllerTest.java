@@ -44,7 +44,7 @@ public final class ChatSessionControllerTest {
                 0xff212121, 0xff303030, 0xff424242, 0xff303030,
                 0xffeeeeee, 0xffaaaaaa, 0xffeeeeee, null,
                 new ChatSessionController.Listener() {
-                    @Override public String activeConversationId() { return database.createConversation(); }
+                    @Override public String activeConversationId() { return "chat-dark"; }
                     @Override public void onOpenNavigation() {}
                     @Override public void onOpenProviders() {}
                     @Override public void onToast(String message) {}
