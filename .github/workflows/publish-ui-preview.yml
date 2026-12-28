@@ -1,4 +1,4 @@
-name: Publish sixth Android installation preview
+name: Publish seventh Android responsive UI preview
 
 on:
   workflow_run:
@@ -13,7 +13,8 @@ jobs:
   publish:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_branch == 'main' }}
+          github.event.workflow_run.head_branch == 'main' &&
+          github.event.workflow_run.head_commit.message == 'Release Personal AI Android v0.1.0-preview.7' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download APKs from the successful test run
@@ -25,7 +26,7 @@ jobs:
           run-id: ${{ github.event.workflow_run.id }}
           path: release-assets
 
-      - name: Identify APK variants and verify Android signatures
+      - name: Identify APK variants
         shell: bash
         run: |
           set -euo pipefail
@@ -56,6 +57,10 @@ jobs:
             test -s "release-assets/$name"
           done
 
+      - name: Verify APK signatures and inspect package contents
+        shell: bash
+        run: |
+          set -euo pipefail
           build_tools="$(find "$ANDROID_HOME/build-tools" -mindepth 1 -maxdepth 1 -type d | sort -V | tail -n1)"
           test -x "$build_tools/apksigner"
           for apk in release-assets/Personal-AI-Android-*-debug.apk; do
@@ -63,34 +68,78 @@ jobs:
             "$build_tools/apksigner" verify --verbose --print-certs "$apk"
           done
 
+          universal=release-assets/Personal-AI-Android-universal-debug.apk
+          entries="$(unzip -Z1 "$universal")"
+          grep -q '^lib/arm64-v8a/' <<< "$entries"
+          grep -q '^lib/armeabi-v7a/' <<< "$entries"
+          if grep '^lib/' <<< "$entries" | grep -Ev '^lib/(arm64-v8a|armeabi-v7a)/' >/dev/null; then
+            echo "Universal APK contains an unsupported native ABI."
+            exit 1
+          fi
+          arm64_size="$(stat -c '%s' release-assets/Personal-AI-Android-arm64-v8a-debug.apk)"
+          armv7_size="$(stat -c '%s' release-assets/Personal-AI-Android-armeabi-v7a-debug.apk)"
+          universal_size="$(stat -c '%s' "$universal")"
+          if [ "$universal_size" -gt "$((arm64_size + armv7_size))" ]; then
+            echo "Universal APK is unexpectedly larger than both ABI APKs combined."
+            exit 1
+          fi
+          {
+            echo '### Android package inspection'
+            echo
+            echo '| APK | Size |'
+            echo '| --- | ---: |'
+            echo "| ARM64 | $(du -h release-assets/Personal-AI-Android-arm64-v8a-debug.apk | cut -f1) |"
+            echo "| ARMv7 | $(du -h release-assets/Personal-AI-Android-armeabi-v7a-debug.apk | cut -f1) |"
+            echo "| Universal | $(du -h "$universal" | cut -f1) |"
+            echo
+            echo 'Universal native libraries:'
+            echo '```'
+            grep '^lib/' <<< "$entries"
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Create checksums and release notes
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum \
+            Personal-AI-Android-arm64-v8a-debug.apk \
+            Personal-AI-Android-armeabi-v7a-debug.apk \
+            Personal-AI-Android-universal-debug.apk > SHA256SUMS.txt
+          arm64_size="$(du -h Personal-AI-Android-arm64-v8a-debug.apk | cut -f1)"
+          armv7_size="$(du -h Personal-AI-Android-armeabi-v7a-debug.apk | cut -f1)"
+          universal_size="$(du -h Personal-AI-Android-universal-debug.apk | cut -f1)"
+          cat > RELEASE_NOTES.md <<EOF
+          ## Personal AI Android — Preview 7
+
+          This preview replaces the clipped provider dialog with a full-screen, keyboard-resizable editor, adds field-specific validation, and retains existing provider profiles and encrypted API tokens.
+
+          ### Downloads
+          - **Universal APK** (${universal_size}): supports ARM64 and ARMv7; includes native libraries for both ABIs.
+          - **ARM64 APK** (${arm64_size}): smaller download for 64-bit ARM phones.
+          - **ARMv7 APK** (${armv7_size}): for 32-bit ARM phones.
+
+          The universal APK is larger because it contains the ONNX Runtime native library for each supported architecture. The optional embedding model itself is still downloaded only with user consent and is not bundled in any APK. The build excludes x86 libraries.
+
+          ### Validation
+          - All APKs pass Android APK signature verification and include SHA-256 hashes in \`SHA256SUMS.txt\`.
+          - These are installable debug builds signed with the Android debug key, not production/Play Store-signed builds.
+          - Android 7.0 (API 24) or newer is required.
+          EOF
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.1.0-preview.6
+          tag_name: v0.1.0-preview.7
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Personal AI Android v0.1.0 Preview 6 — Installation fix
+          name: Personal AI Android v0.1.0 Preview 7 — Responsive provider editor
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
-          body: |
-            ## Personal AI Android — Preview 6
-
-            This preview adds a universal APK and validates APK signatures before publishing.
-
-            ### Downloads
-            - **Universal APK**: recommended; supports both ARM64 and ARMv7 phones.
-            - **ARM64 APK**: smaller download for 64-bit ARM phones.
-            - **ARMv7 APK**: for 32-bit ARM phones.
-
-            ### Validation
-            - All published APKs pass Android APK signature verification in CI.
-            - APK variants are checked for their expected native libraries before release.
-            - Android 7.0 (API 24) or newer is required.
-
-            ### Notes
-            - These are debug builds, not production/Play Store-signed builds.
-            - The optional local embedding model is downloaded by the app after user consent; it is not bundled.
+          body_path: release-assets/RELEASE_NOTES.md
           files: |
             release-assets/Personal-AI-Android-universal-debug.apk
             release-assets/Personal-AI-Android-arm64-v8a-debug.apk
             release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
+            release-assets/SHA256SUMS.txt
