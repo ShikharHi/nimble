@@ -183,9 +183,9 @@ public final class ChatController implements AutoCloseable {
             }
         }
         if (!generating) return;
+        String target = generationConversationId;
         api.cancel();
         generationToken++;
-        String target = generationConversationId;
         if (draft.length() > 0 && target != null) {
             database.addMessage(target, "assistant", draft.toString());
         }
@@ -193,7 +193,9 @@ public final class ChatController implements AutoCloseable {
         generationConversationId = null;
         draft.setLength(0);
         listener.onStateChanged(preparing, generating);
-        listener.onStatus("Generation stopped");
+        if (listener.isConversationVisible(target)) {
+            listener.onStatus("Generation stopped");
+        }
     }
 
     public void cancelForConversation(String targetConversation) {
@@ -251,8 +253,8 @@ public final class ChatController implements AutoCloseable {
                         if (listener.isConversationVisible(targetConversation)) {
                             listener.onAssistantCompleted(content, id);
                             listener.onStatus("");
-                            listener.onTitleRefresh();
                         }
+                        listener.onTitleRefresh();
                         listener.onQueueMemoryExtraction(config, targetConversation);
                     } else if (listener.isConversationVisible(targetConversation)) {
                         listener.onAssistantEmpty();
@@ -272,6 +274,8 @@ public final class ChatController implements AutoCloseable {
                     if (listener.isConversationVisible(targetConversation)) {
                         listener.onAssistantFailed(content, id, message);
                         listener.onStatus("Request failed · tap the message for options");
+                    } else {
+                        listener.onToast("Request failed: " + message);
                     }
                     generating = false;
                     generationConversationId = null;
@@ -291,7 +295,6 @@ public final class ChatController implements AutoCloseable {
             generationConversationId = null;
             draft.setLength(0);
             listener.onStateChanged(preparing, generating);
-            listener.onToast(message);
         }
     }
 
