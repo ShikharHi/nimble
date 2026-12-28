@@ -42,6 +42,7 @@ import com.personalai.app.ui.providers.ProviderEditor;
 import com.personalai.app.core.ThemeManager;
 import com.personalai.app.ui.navigation.NavigationDrawer;
 import com.personalai.app.ui.conversations.ConversationsScreen;
+import com.personalai.app.ui.settings.SettingsScreen;
 import com.personalai.app.ui.components.LineIconDrawable;
 import com.personalai.app.ui.components.AppButton;
 import com.personalai.app.ui.components.AppTextField;
@@ -1263,96 +1264,44 @@ public final class MainActivity extends Activity {
         providerScreenVisible = false;
         memoryScreenVisible = false;
         conversationScreenVisible = false;
-        root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(BG);
+
+        SettingsScreen.Values values = new SettingsScreen.Values();
+        values.assistantName = getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI");
+        values.preferredName = getPreferences(MODE_PRIVATE).getString("preferred_name", "");
+        values.personality = getPreferences(MODE_PRIVATE).getString(
+                "personality", "Helpful, honest, warm, and conversational.");
+        values.detailedResponses = getPreferences(MODE_PRIVATE).getBoolean("detailed_responses", false);
+        values.lightTheme = getPreferences(MODE_PRIVATE).getBoolean("light_theme", false);
+
+        SettingsScreen screen = new SettingsScreen(this, BG, SURFACE, SURFACE_HIGH, BORDER,
+                TEXT, MUTED, ACCENT, values, activeProviderSummary(),
+                new SettingsScreen.Listener() {
+                    @Override public void onBack() {
+                        settingsScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                    }
+                    @Override public void onOpenProviders() { showProviders(); }
+                    @Override public void onOpenMemory() { showMemories(); }
+                    @Override public void onSave(SettingsScreen.Values saved) {
+                        getPreferences(MODE_PRIVATE).edit()
+                                .putString("ai_name", saved.assistantName)
+                                .putString("preferred_name", saved.preferredName)
+                                .putString("personality", saved.personality)
+                                .putBoolean("detailed_responses", saved.detailedResponses)
+                                .putBoolean("light_theme", saved.lightTheme)
+                                .apply();
+                        loadTheme();
+                        applyWindowTheme();
+                        settingsScreenVisible = false;
+                        buildChat();
+                        refreshMessages();
+                        toast("Settings saved.");
+                    }
+                });
+        root = (LinearLayout) screen.view();
         setContentView(root);
         applyRootInsets(root);
-
-        LinearLayout header = new LinearLayout(this);
-        header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = iconButton("‹", v -> {
-            settingsScreenVisible = false;
-            buildChat();
-            refreshMessages();
-        });
-        header.addView(back, new LinearLayout.LayoutParams(dp(44), dp(48)));
-        TextView heading = text("Settings", 23, TEXT, true);
-        header.addView(heading, new LinearLayout.LayoutParams(0, dp(48), 1));
-        root.addView(header);
-
-        ScrollView scroll = new ScrollView(this);
-        scroll.setClipToPadding(false);
-        scroll.setFillViewport(false);
-        LinearLayout content = new LinearLayout(this);
-        content.setOrientation(LinearLayout.VERTICAL);
-        content.setPadding(dp(2), dp(12), dp(2), dp(24));
-
-        TextView intro = text("Make Personal AI work the way you prefer.", 14, MUTED, false);
-        LinearLayout.LayoutParams introParams = new LinearLayout.LayoutParams(-1, -2);
-        introParams.bottomMargin = dp(22);
-        content.addView(intro, introParams);
-
-        addSettingsSectionHeading(content, "PERSONALIZATION");
-        EditText aiName = addLabeledField(content, "Assistant name",
-                "The name shown for your assistant",
-                getPreferences(MODE_PRIVATE).getString("ai_name", "Personal AI"), false);
-        EditText preferredName = addLabeledField(content, "Your name",
-                "How the assistant should address you",
-                getPreferences(MODE_PRIVATE).getString("preferred_name", ""), false);
-        EditText personality = addLabeledField(content, "Custom instructions",
-                "Preferences, tone, and things the assistant should keep in mind",
-                getPreferences(MODE_PRIVATE).getString("personality", "Helpful, honest, warm, and conversational."), true);
-
-        addDivider(content);
-        addSettingsSectionHeading(content, "RESPONSE");
-        Switch detailed = addSettingSwitch(content, "Detailed responses",
-                "Prefer step-by-step explanations when useful.",
-                getPreferences(MODE_PRIVATE).getBoolean("detailed_responses", false));
-        addDivider(content);
-
-        addSettingsSectionHeading(content, "APPEARANCE");
-        Switch lightTheme = addSettingSwitch(content, "Light appearance",
-                "Use a light background instead of the dark theme.",
-                getPreferences(MODE_PRIVATE).getBoolean("light_theme", false));
-
-        addDivider(content);
-        addSettingsSectionHeading(content, "YOUR DATA");
-        addSettingsActionRow(content, "Model providers", activeProviderSummary(),
-                "providers", () -> showProviders());
-        addSettingsActionRow(content, "Memory", "Saved facts and context from your conversations.",
-                "memory", () -> showMemories());
-
-        TextView privacy = text("Conversations and saved memory are stored on this device. Messages are sent to the provider you configure.",
-                12, MUTED, false);
-        privacy.setLineSpacing(dp(3), 1f);
-        LinearLayout.LayoutParams privacyParams = new LinearLayout.LayoutParams(-1, -2);
-        privacyParams.topMargin = dp(14);
-        privacyParams.bottomMargin = dp(18);
-        content.addView(privacy, privacyParams);
-
-        Button done = primaryButton("Save changes", v -> {
-            String name = aiName.getText().toString().trim();
-            if (name.isEmpty()) name = "Personal AI";
-            getPreferences(MODE_PRIVATE).edit()
-                    .putString("ai_name", name)
-                    .putString("preferred_name", preferredName.getText().toString().trim())
-                    .putString("personality", personality.getText().toString().trim())
-                    .putBoolean("detailed_responses", detailed.isChecked())
-                    .putBoolean("light_theme", lightTheme.isChecked())
-                    .apply();
-            loadTheme();
-            applyWindowTheme();
-            settingsScreenVisible = false;
-            buildChat();
-            refreshMessages();
-            toast("Settings saved.");
-        });
-        LinearLayout.LayoutParams saveParams = new LinearLayout.LayoutParams(-1, dp(48));
-        content.addView(done, saveParams);
-
-        scroll.addView(content);
-        root.addView(scroll, new LinearLayout.LayoutParams(-1, 0, 1));
     }
 
     private void applyPersonalization(ApiConfig config) {
