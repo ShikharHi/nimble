@@ -32,6 +32,7 @@ public final class MemoryScreenController {
     private final Listener listener;
     private MemoryListView listView;
     private MemoryScreen screen;
+    private String selectedCategory = "All";
 
     public MemoryScreenController(Activity activity, AppDb database, MemoryManager memoryManager,
                                   Executor backgroundExecutor, int background, int surface,
@@ -83,6 +84,7 @@ public final class MemoryScreenController {
                     }
                 });
 
+        selectedCategory = initialCategory == null ? "All" : initialCategory;
         screen = new MemoryScreen(activity, background, surface, surfaceHigh, border,
                 textColor, mutedColor, accentColor, dangerColor,
                 recallEnabled, automaticSaveEnabled, semanticEnabled,
@@ -93,7 +95,10 @@ public final class MemoryScreenController {
                     @Override public void onBack() { listener.onBack(); }
                     @Override public void onAddMemory() { editMemory(null); }
                     @Override public void onSearchChanged(String query) { refresh(); }
-                    @Override public void onCategoryChanged(String category) { refresh(); }
+                    @Override public void onCategoryChanged(String category) {
+                        selectedCategory = category;
+                        refresh();
+                    }
                     @Override public void onMemoryRecallChanged(boolean enabled) {
                         memoryManager.setRecallEnabled(enabled);
                     }
@@ -138,7 +143,7 @@ public final class MemoryScreenController {
     }
 
     public String categoryFilter() {
-        return screen == null ? "All" : screen.categoryFilter();
+        return screen == null ? selectedCategory : screen.categoryFilter();
     }
 
     private void setSemanticRetrieval(boolean enabled) {
