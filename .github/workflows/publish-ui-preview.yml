@@ -13,8 +13,7 @@ jobs:
   publish:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
-          github.event.workflow_run.head_branch == 'main' &&
-          github.event.workflow_run.head_commit.message == 'ci: publish second Android UI preview' }}
+          github.event.workflow_run.head_branch == 'main' }}
     runs-on: ubuntu-latest
     steps:
       - name: Download APKs from the successful test run
