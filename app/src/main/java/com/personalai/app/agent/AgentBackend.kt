@@ -23,7 +23,6 @@ class AgentBackend(context: Context, approval: ToolApproval) : AutoCloseable {
         register(SaveMemoryTool(store))
         register(CurrentTimeTool())
         register(CalculatorTool())
-        // These tools are available only after the user enables Nimble's Accessibility service.
         register(ScreenSnapshotTool())
         register(TapScreenElementTool())
         register(TypeScreenTextTool())
@@ -35,8 +34,8 @@ class AgentBackend(context: Context, approval: ToolApproval) : AutoCloseable {
     fun provider(
         name: String, baseUrl: String, model: String, apiKey: String,
         headers: Map<String, String> = emptyMap(), temperature: Double = 0.2,
-        maxTokens: Int = 2048, timeoutSeconds: Int = 90
-    ) = AgentProvider(name, baseUrl, model, apiKey, headers, temperature, maxTokens, timeoutSeconds)
+        maxTokens: Int = 2048, timeoutSeconds: Int = 90, systemPrompt: String = ""
+    ) = AgentProvider(name, baseUrl, model, apiKey, headers, temperature, maxTokens, timeoutSeconds, systemPrompt)
 
     override fun close() { store.close() }
 }
