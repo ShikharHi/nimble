@@ -16,6 +16,8 @@ import com.personalai.app.ChatMessage;
 import com.personalai.app.ui.components.LineIconDrawable;
 
 import java.util.List;
+import java.util.HashMap;
+import java.util.Map;
 
 import io.noties.markwon.Markwon;
 
@@ -33,6 +35,7 @@ public final class MessageAdapter {
     private final Markwon markdown;
     private final int background, surfaceHigh, userBubble, textColor, mutedColor, accentColor;
     private final Listener listener;
+    private final Map<Long, View> rowsByMessageId = new HashMap<>();
 
     public MessageAdapter(Activity activity, LinearLayout container, EditText composer,
                           Markwon markdown, int background, int surfaceHigh, int userBubble,
@@ -52,6 +55,7 @@ public final class MessageAdapter {
 
     public void render(List<ChatMessage> messages) {
         container.removeAllViews();
+        rowsByMessageId.clear();
         if (messages == null || messages.isEmpty()) {
             showEmptyState();
             return;
@@ -59,6 +63,9 @@ public final class MessageAdapter {
         container.setGravity(Gravity.TOP);
         for (ChatMessage item : messages) {
             TextView bubble = addMessageBubble(item.role, item.content, item.createdAt, false);
+            View wrap = (View) bubble.getParent();
+            View row = (View) wrap.getParent();
+            rowsByMessageId.put(item.id, row);
             attachMessageActions(bubble, item.role, item.content, item.id);
         }
     }
