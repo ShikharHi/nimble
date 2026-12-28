@@ -151,7 +151,7 @@ public final class MemoryScreen {
         dataActions.addView(action("Export", listener::onExport, textColor),
                 new LinearLayout.LayoutParams(0, dp(44), 1));
         dataActions.addView(action("Import", listener::onImport, textColor),
-                new LinearLayout.LayoutParams(0, dp(38), 1));
+                new LinearLayout.LayoutParams(0, dp(44), 1));
         dataActions.addView(action("Clear all", listener::onClearAll, dangerColor),
                 new LinearLayout.LayoutParams(0, dp(38), 1));
         LinearLayout.LayoutParams actionsParams = new LinearLayout.LayoutParams(-1, dp(44));
