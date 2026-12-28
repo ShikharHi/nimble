@@ -56,7 +56,6 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
-import com.personalai.app.chat.ChatController
 import com.personalai.app.agent.AgentBackend
 import com.personalai.app.agent.model.AgentEvent
 import com.personalai.app.agent.model.AgentProvider
@@ -106,7 +105,6 @@ class ComposeMainActivity : ComponentActivity() {
     private lateinit var embeddingEngine: LocalEmbeddingEngine
     private lateinit var memoryManager: MemoryManager
     private lateinit var memoryBackup: MemoryBackupController
-    private lateinit var chatController: ChatController
     private lateinit var agentBackend: AgentBackend
     private var agentJob: Job? = null
     private var agentConversationId: String = ""
@@ -170,35 +168,7 @@ class ComposeMainActivity : ComponentActivity() {
         agentBackend = AgentBackend(this, ToolApproval { call -> requestToolApproval(call) })
         val existing = db.conversations(false)
         conversationId = existing.firstOrNull()?.id ?: db.createConversation()
-        chatController = ChatController(
-            db, OpenAiClient(), embeddingEngine, preferences, background,
-            { action -> runOnUiThread(action) },
-            object : ChatController.Listener {
-                override fun isConversationVisible(id: String): Boolean = !hasBeenDestroyed && id == conversationId
-                override fun onStateChanged(preparing: Boolean, generating: Boolean) {
-                    isPreparing = preparing
-                    isPreparingForVisibleConversation =
-                        chatController.isPreparingForConversation(conversationId)
-                    isGenerating = generating
-                }
-                override fun onStatus(status: String) { statusText = status }
-                override fun onToast(message: String) = toast(message)
-                override fun onSemanticMemorySuggestion(lastUserMessage: String) {
-                    semanticSuggestionMessage = lastUserMessage
-                    semanticSuggestionOpen = true
-                }
-                override fun onAssistantStarted() {
-                    isPreparingForVisibleConversation = false
-                    inlineError = ""
-                    streamText = ""
-                    isStreaming = true
-                }
-                override fun onAssistantText(fullText: String) { streamText = fullText }
-                override fun onAssistantCompleted(content: String, messageId: Long) {
-                    isStreaming = false
-                    streamText = ""
-                    refreshMessages()
-                    refreshChats()
+        refreshChats()
                 }
                 override fun onAssistantEmpty() {
                     isStreaming = false
@@ -325,7 +295,7 @@ class ComposeMainActivity : ComponentActivity() {
                     },
                     semanticSuggestionOpen = semanticSuggestionOpen,
                     semanticSuggestionMessage = semanticSuggestionMessage,
-                    onDismissSemanticSuggestion = { semanticSuggestionOpen = false; chatController.dismissSemanticMemorySuggestion() },
+                    onDismissSemanticSuggestion = { semanticSuggestionOpen = false; preferences.putBoolean("semantic_prompt_dismissed", true) },
                     onAcceptSemanticSuggestion = { semanticSuggestionOpen = false; installEmbeddingModel() }
                 )
             }
@@ -420,11 +390,29 @@ class ComposeMainActivity : ComponentActivity() {
             return false
         }
         val provider = activeAgentProvider() ?: return false
+        maybeSuggestSemanticMemory(value)
         db.addMessage(conversationId, "user", value)
         refreshMessages()
         inlineError = ""
         startAgentRun(provider, conversationId, value)
         return true
+    }
+
+
+    private fun maybeSuggestSemanticMemory(message: String) {
+        if (embeddingEngine.isInstalled() ||
+            preferences.getBoolean("semantic_memory", false) ||
+            preferences.getBoolean("semantic_prompt_dismissed", false) ||
+            !looksLikeMemoryRecall(message)) return
+        semanticSuggestionMessage = message
+        semanticSuggestionOpen = true
+    }
+
+    private fun looksLikeMemoryRecall(message: String): Boolean {
+        val value = message.lowercase()
+        return listOf("last week", "previous chat", "earlier conversation", "what did i tell",
+            "what did i say", "what did we decide", "we discussed", "remember when",
+            "from our last", "in a previous").any(value::contains)
     }
 
     private fun activeAgentProvider(): AgentProvider? {
@@ -846,7 +834,6 @@ class ComposeMainActivity : ComponentActivity() {
     override fun onDestroy() {
         hasBeenDestroyed = true
         approvalDialog?.dismiss()
-        if (::chatController.isInitialized) chatController.close()
         agentJob?.cancel()
         if (::agentBackend.isInitialized) agentBackend.close()
         background.shutdownNow()
