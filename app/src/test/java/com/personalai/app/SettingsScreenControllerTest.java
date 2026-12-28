@@ -36,7 +36,7 @@ public final class SettingsScreenControllerTest {
         preferredName.setText("Sir");
         Switch appearance = findSwitch(screen, "Light appearance");
         assertTrue(appearance != null);
-        appearance.setChecked(true);
+        appearance.performClick();
         assertTrue(appearance.isChecked());
         findText(screen, "Save changes").performClick();
 
