@@ -77,7 +77,9 @@ internal fun PersonalAiApp(
     onSemanticChange: (Boolean) -> Unit, onInstallModel: () -> Unit, onRemoveModel: () -> Unit,
     onExportMemory: () -> Unit, onImportMemory: () -> Unit, onClearMemory: () -> Unit,
     onConversationAction: (String, AppDb.Conversation) -> Unit,
+    onShareConversation: (AppDb.Conversation) -> Unit,
     onSearchResult: (AppDb.SearchResult) -> Unit, onSearchQuery: (String) -> List<AppDb.SearchResult>,
+    scrollTargetMessageId: Long, onSearchTargetConsumed: () -> Unit,
     onRefreshMemoryStatus: () -> Unit,
     providerRevision: Int, memoryRevision: Int,
     providerDraft: ProviderDraft?, onDismissProvider: () -> Unit, onSaveProvider: (ProviderDraft) -> Unit,
@@ -167,13 +169,16 @@ internal fun PersonalAiApp(
                 AppPage.Chat -> ChatPage(
                     messages = messages, isStreaming = isStreaming, streamText = streamText,
                     isPreparing = isPreparing, statusText = statusText, inlineError = inlineError,
+                    scrollTargetMessageId = scrollTargetMessageId,
+                    onSearchTargetConsumed = onSearchTargetConsumed,
                     onPrompt = onSend, onCopyMessage = onCopyMessage,
                     onRegenerateMessage = onRegenerateMessage, onEditMessage = onEditMessage,
                     modifier = Modifier.padding(padding)
                 )
                 AppPage.Conversations -> ConversationsPage(
                     chats, conversationId, onOpenConversation, onConversationAction,
-                    onSearchResult, onSearchQuery = { query -> onSearchQuery(query) }, modifier = Modifier.padding(padding)
+                    onSearchResult, onSearchQuery = { query -> onSearchQuery(query) },
+                    onShareConversation = onShareConversation, modifier = Modifier.padding(padding)
                 )
                 AppPage.Memory -> MemoryPage(
                     memories = memoryItems, recall = memoryRecallEnabled, automatic = automaticMemoryEnabled,
