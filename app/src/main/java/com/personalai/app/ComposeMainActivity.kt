@@ -76,7 +76,8 @@ internal data class ProviderDraft(
     val headers: String,
     val temperature: String = "0.7",
     val maxTokens: String = "1200",
-    val timeoutSeconds: String = "90"
+    val timeoutSeconds: String = "90",
+    val isNew: Boolean = false
 )
 
 class ComposeMainActivity : ComponentActivity() {
@@ -409,7 +410,7 @@ class ComposeMainActivity : ComponentActivity() {
 
     private fun openProviderEditor(config: ApiConfig?) {
         if (config == null) {
-            providerDraft = ProviderDraft(UUID.randomUUID().toString(), "My provider", "", "", "", "", "")
+            providerDraft = ProviderDraft(UUID.randomUUID().toString(), "My provider", "", "", "", "", "", isNew = true)
             return
         }
         val token = try { providerRepository.readToken(config.id) } catch (error: Exception) {
@@ -442,7 +443,7 @@ class ComposeMainActivity : ComponentActivity() {
         }
         try {
             providerRepository.save(config)
-            if (providerRepository.activeId().isBlank() || providerRepository.activeId() == config.id) {
+            if (providerRepository.activeId().isBlank() || draft.isNew || providerRepository.activeId() == config.id) {
                 providerRepository.setActiveId(config.id)
             }
             providerDraft = null
