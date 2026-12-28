@@ -499,7 +499,7 @@ public final class MainActivity extends Activity {
                 "Write something", "Help me draft or improve a piece of writing.");
         addSuggestionRow(welcome, "Build a plan", "Turn an idea into practical next steps.",
                 "Think it through", "Help me reason about a difficult problem.");
-        messageColumn.addView(welcome, new LinearLayout.LayoutParams(-1, -1));
+        messageColumn.addView(welcome, new LinearLayout.LayoutParams(-1, -2));
     }
 
     private void addSuggestionRow(LinearLayout parent, String firstTitle, String firstText,
@@ -509,16 +509,16 @@ public final class MainActivity extends Activity {
         LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, -2);
         rowParams.bottomMargin = dp(10);
         parent.addView(row, rowParams);
-        row.addView(suggestionCard(firstTitle, firstText), new LinearLayout.LayoutParams(0, -1, 1));
+        row.addView(suggestionCard(firstTitle, firstText), new LinearLayout.LayoutParams(0, -2, 1));
         row.addView(new View(this), new LinearLayout.LayoutParams(dp(10), 1));
-        row.addView(suggestionCard(secondTitle, secondText), new LinearLayout.LayoutParams(0, -1, 1));
+        row.addView(suggestionCard(secondTitle, secondText), new LinearLayout.LayoutParams(0, -2, 1));
     }
 
     private View suggestionCard(String title, String description) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(13), dp(14), dp(13), dp(14));
-        card.setBackground(roundStroke(SURFACE, 16, BORDER));
+        card.setBackground(rippleBackground(SURFACE, 16, BORDER));
         card.addView(text(title, 14, TEXT, true));
         TextView detail = text(description, 12, MUTED, false);
         detail.setLineSpacing(dp(2), 1f);
@@ -763,6 +763,7 @@ public final class MainActivity extends Activity {
         for (String filter : new String[]{"All", "Pinned", "Archived"}) {
             Button chip = topButton(filter, v -> {
                 conversationFilter = filter;
+                updateChipGroup(filters, filter);
                 renderConversationList();
             });
             boolean selected = filter.equals(conversationFilter);
@@ -968,6 +969,7 @@ public final class MainActivity extends Activity {
         for (String category : categoryNames) {
             Button chip = topButton(category, v -> {
                 memoryCategoryFilter = category;
+                updateChipGroup(categories, category);
                 renderMemoryList();
             });
             boolean selected = category.equals(memoryCategoryFilter);
@@ -1075,8 +1077,15 @@ public final class MainActivity extends Activity {
         clear.setTextColor(Color.rgb(226, 132, 132));
         dataActions.addView(clear, new LinearLayout.LayoutParams(0, dp(40), 1));
         controls.addView(dataActions);
+        Button controlsToggle = topButton("Memory settings  ▾", v -> {
+            boolean show = controls.getVisibility() != View.VISIBLE;
+            controls.setVisibility(show ? View.VISIBLE : View.GONE);
+            ((Button) v).setText(show ? "Memory settings  ▴" : "Memory settings  ▾");
+        });
+        controls.setVisibility(View.GONE);
+        root.addView(controlsToggle, new LinearLayout.LayoutParams(-1, dp(42)));
         LinearLayout.LayoutParams controlsParams = new LinearLayout.LayoutParams(-1, -2);
-        controlsParams.topMargin = dp(6);
+        controlsParams.topMargin = dp(8);
         root.addView(controls, controlsParams);
 
         ScrollView listScroll = new ScrollView(this);
@@ -1745,6 +1754,26 @@ public final class MainActivity extends Activity {
         return drawable;
     }
 
+    private android.graphics.drawable.Drawable rippleBackground(int fill, int radius, int strokeColor) {
+        int ripple = Color.argb(44, Color.red(ACCENT), Color.green(ACCENT), Color.blue(ACCENT));
+        return new android.graphics.drawable.RippleDrawable(
+                android.content.res.ColorStateList.valueOf(ripple),
+                roundStroke(fill, radius, strokeColor),
+                round(fill, radius));
+    }
+
+    private void updateChipGroup(LinearLayout group, String selected) {
+        if (group == null) return;
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (!(child instanceof Button)) continue;
+            Button chip = (Button) child;
+            boolean active = selected.equals(chip.getText().toString());
+            chip.setTextColor(active ? BG : TEXT);
+            chip.setBackground(active ? round(ACCENT, 22) : rippleBackground(SURFACE, 22, BORDER));
+        }
+    }
+
     private LinearLayout sectionCard() {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
@@ -1818,8 +1847,9 @@ public final class MainActivity extends Activity {
         button.setMinimumWidth(0);
         button.setMinHeight(dp(40));
         button.setPadding(dp(12), 0, dp(12), 0);
-        button.setBackground(roundStroke(SURFACE, 14, BORDER));
+        button.setBackground(rippleBackground(SURFACE, 14, BORDER));
         button.setStateListAnimator(null);
+        button.setFocusable(true);
         button.setOnClickListener(action);
         return button;
     }
