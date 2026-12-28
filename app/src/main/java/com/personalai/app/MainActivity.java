@@ -956,7 +956,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = topButton("‹", v -> {
+        Button back = iconButton("‹", v -> {
             memoryScreenVisible = false;
             if (memoryReturnToSettings) showSettings();
             else { buildChat(); refreshMessages(); }
@@ -1381,7 +1381,7 @@ public final class MainActivity extends Activity {
 
         LinearLayout header = new LinearLayout(this);
         header.setGravity(Gravity.CENTER_VERTICAL);
-        Button back = topButton("‹", v -> {
+        Button back = iconButton("‹", v -> {
             settingsScreenVisible = false;
             buildChat();
             refreshMessages();
