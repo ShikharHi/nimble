@@ -978,7 +978,7 @@ public final class MainActivity extends Activity {
                             : ("success".equals(savedStatus) ? "Memory updated successfully · stored on this device."
                             : "Your personal context is stored on this device."));
                     runOnUiThread(() -> {
-                        if (memoryScreenVisible && statusView != null && !destroyed) statusView.setText(message);
+                        if (memoryScreenVisible && memoryScreen != null && !destroyed) memoryScreen.setStatus(message);
                     });
                 } catch (Exception ignored) {}
             }, background);
@@ -991,18 +991,26 @@ public final class MainActivity extends Activity {
         memoryListView.refresh(query, memoryCategoryFilter);
     }
 
+    private void updateMemoryScreenStatus(String message) {
+        if (memoryScreenVisible && memoryScreen != null) memoryScreen.setStatus(message);
+    }
+
     private void installEmbeddingModel() {
-        statusView.setText("Downloading local memory model · 0%");
+        updateMemoryScreenStatus("Downloading local memory model · 0%");
         try {
             background.execute(() -> {
                 try {
                     embeddingEngine.download(percent -> runOnUiThread(() -> {
-                        if (!destroyed && statusView != null) statusView.setText("Downloading local memory model · " + percent + "%");
+                        if (!destroyed && memoryScreenVisible && memoryScreen != null) memoryScreen.setStatus("Downloading local memory model · " + percent + "%");
                     }));
                     getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", true).apply();
                     runOnUiThread(() -> {
                         if (destroyed) return;
-                        statusView.setText("Local semantic memory ready");
+                        updateMemoryScreenStatus("Local semantic memory ready");
+                        if (memoryScreen != null) {
+                            memoryScreen.setEmbeddingModelInstalled(true);
+                            memoryScreen.setSemanticChecked(true);
+                        }
                         if (memoryScreenVisible) renderMemoryList();
                         toast("Local embedding model installed. Indexing saved memories…");
                     });
@@ -1010,7 +1018,7 @@ public final class MainActivity extends Activity {
                 } catch (Exception error) {
                     runOnUiThread(() -> {
                         if (!destroyed) {
-                            statusView.setText("Semantic model installation failed");
+                            updateMemoryScreenStatus("Semantic model installation failed");
                             toast(error.getMessage() == null ? "Could not install the local model." : error.getMessage());
                         }
                     });
