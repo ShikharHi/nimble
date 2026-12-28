@@ -6,6 +6,7 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.BackHandler
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
@@ -52,6 +53,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import androidx.core.view.WindowCompat
 import com.personalai.app.chat.ChatController
+import com.personalai.app.core.PersonalizationBuilder
 import com.personalai.app.data.preferences.AppPreferences
 import com.personalai.app.data.repositories.ProviderRepository
 import com.personalai.app.memory.MemoryBackupController
@@ -1016,44 +1018,101 @@ private fun ChatComposer(
 
 @Composable
 private fun ConversationsPage(
-    chats: List<AppDb.Conversation>, currentId: String,
-    onOpen: (String) -> Unit, onAction: (String, AppDb.Conversation) -> Unit,
+    chats: List<AppDb.Conversation>,
+    currentId: String,
+    onOpen: (String) -> Unit,
+    onAction: (String, AppDb.Conversation) -> Unit,
     onSearchResult: (AppDb.SearchResult) -> Unit,
-    onSearchQuery: (String) -> List<AppDb.SearchResult>, modifier: Modifier = Modifier
+    onSearchQuery: (String) -> List<AppDb.SearchResult>,
+    modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
     var filter by remember { mutableStateOf("All") }
-    val results = remember(query) { if (query.isBlank()) emptyList() else onSearchQuery(query) }
-    val filtered = chats.filter {
+    val results = remember(query) {
+        if (query.isBlank()) emptyList() else onSearchQuery(query)
+    }
+    val filtered = chats.filter { chat ->
         when (filter) {
-            "Active" -> !it.archived
-            "Archived" -> it.archived
-            "Pinned" -> it.pinned
+            "Active" -> !chat.archived
+            "Archived" -> chat.archived
+            "Pinned" -> chat.pinned
             else -> true
         }
-    }.filter { query.isBlank() || it.title.orEmpty().contains(query, ignoreCase = true) }
+    }.filter { chat ->
+        query.isBlank() || chat.title.orEmpty().contains(query, ignoreCase = true)
+    }
+
     Column(modifier.fillMaxSize().padding(horizontal = 16.dp)) {
         OutlinedTextField(
-            value = query, onValueChange = { query = it },
+            value = query,
+            onValueChange = { query = it },
             modifier = Modifier.fillMaxWidth().padding(top = 10.dp),
-            singleLine = true, placeholder = { Text("Search chats and messages") },
-            leadingIcon = { Icon(Icons.Default.Search, null) }, shape = RoundedCornerShape(16.dp)
+            singleLine = true,
+            placeholder = { Text("Search chats and messages") },
+            leadingIcon = { Icon(Icons.Default.Search, contentDescription = null) },
+            shape = RoundedCornerShape(16.dp)
         )
-        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(7.dp)) {
+        Row(
+            Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            horizontalArrangement = Arrangement.spacedBy(7.dp)
+        ) {
             listOf("All", "Active", "Pinned", "Archived").forEach { option ->
-                FilterChip(selected = filter == option, onClick = { filter = option }, label = { Text(option, fontSize = 12.sp) })
+                FilterChip(
+                    selected = filter == option,
+                    onClick = { filter = option },
+                    label = { Text(option, fontSize = 12.sp) }
+                )
             }
         }
-        LazyColumn(verticalArrangement = Arrangement.spacedBy(7.dp), contentPadding = PaddingValues(bottom = 24.dp)) {
+        LazyColumn(
+            verticalArrangement = Arrangement.spacedBy(7.dp),
+            contentPadding = PaddingValues(bottom = 24.dp)
+        ) {
             if (query.isNotBlank()) {
-                items(results, key = { "result-" + it.messageId }) { result ->
+                items(results, key = { result -> "result-" + result.messageId }) { result ->
                     Surface(
                         color = MaterialTheme.colorScheme.surface,
                         shape = RoundedCornerShape(14.dp),
                         modifier = Modifier.fillMaxWidth().clickable { onSearchResult(result) }
                     ) {
                         Column(Modifier.padding(13.dp)) {
-                            Text(result.conversationTitle, color = MaterialTheme.colorScheme@Composable
+                            Text(
+                                result.conversationTitle ?: "Conversation",
+                                color = MaterialTheme.colorScheme.primary,
+                                fontSize = 12.sp,
+                                fontWeight = FontWeight.SemiBold
+                            )
+                            Text(
+                                result.content,
+                                fontSize = 13.sp,
+                                maxLines = 3,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+            items(filtered, key = { it.id }) { item ->
+                ConversationCard(
+                    item = item,
+                    selected = item.id == currentId,
+                    onOpen = { onOpen(item.id) },
+                    onAction = onAction
+                )
+            }
+            if (filtered.isEmpty() && results.isEmpty()) {
+                item {
+                    EmptyState(
+                        "No conversations found",
+                        "Start a new chat and it will appear here."
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
 private fun ConversationCard(
     item: AppDb.Conversation, selected: Boolean,
     onOpen: () -> Unit, onAction: (String, AppDb.Conversation) -> Unit
