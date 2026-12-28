@@ -49,8 +49,8 @@ jobs:
             fi
           done
 
-          test -s release-assets/Personal-AI-Android-arm64-v8a-debug.apk
-          test -s release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
+          test -s release-assets/Nimble-Android-arm64-v8a-debug.apk
+          test -s release-assets/Nimble-Android-armeabi-v7a-debug.apk
 
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
@@ -75,5 +75,5 @@ jobs:
             - The optional local embedding model is downloaded by the app after user consent; it is not bundled in the APK.
             - Android 7.0 (API 24) or newer is required.
           files: |
-            release-assets/Personal-AI-Android-arm64-v8a-debug.apk
-            release-assets/Personal-AI-Android-armeabi-v7a-debug.apk
+            release-assets/Nimble-Android-arm64-v8a-debug.apk
+            release-assets/Nimble-Android-armeabi-v7a-debug.apk
