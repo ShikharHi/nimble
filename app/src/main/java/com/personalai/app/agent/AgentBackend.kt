@@ -12,7 +12,10 @@ import com.personalai.app.agent.tools.*
 import com.personalai.app.agent.workspace.WorkspaceManager
 
 /** Composition root for the Kotlin-native Nimble agent backend. */
-class AgentBackend(context: Context, memoryRepository: AgentMemoryRepository, approval: ToolApproval) : AutoCloseable {
+class AgentBackend(
+    context: Context, memoryRepository: AgentMemoryRepository, approval: ToolApproval,
+    queryEmbedding: (String) -> FloatArray? = { null }
+) : AutoCloseable {
     val store = AgentStore(context.applicationContext)
     val workspace = WorkspaceManager(context.applicationContext)
     val tools = ToolRegistry().apply {
@@ -30,7 +33,7 @@ class AgentBackend(context: Context, memoryRepository: AgentMemoryRepository, ap
         register(ScrollScreenTool())
         register(LaunchAndroidAppTool())
     }
-    val runtime = AgentRuntime(OpenAiCompatibleAgentModel(), store, memoryRepository, workspace, tools, approval)
+    val runtime = AgentRuntime(OpenAiCompatibleAgentModel(), store, memoryRepository, workspace, tools, approval, queryEmbedding = queryEmbedding)
 
     fun provider(
         name: String, baseUrl: String, model: String, apiKey: String,
