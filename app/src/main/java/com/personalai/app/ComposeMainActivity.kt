@@ -364,7 +364,11 @@ class ComposeMainActivity : ComponentActivity() {
         conversationId = id
         page = AppPage.Chat
         inlineError = ""
-        streamText = ""
+        isPreparing = chatController.isPreparing
+        isGenerating = chatController.isGenerating
+        isStreaming = chatController.isGeneratingForConversation(id)
+        streamText = if (isStreaming) chatController.currentDraftText() else ""
+        statusText = if (isStreaming) "Thinking…" else ""
         refreshMessages()
         drawerOpen = false
     }
@@ -661,6 +665,9 @@ private fun PersonalAiApp(
     LaunchedEffect(drawerOpen) {
         if (drawerOpen && !drawerState.isOpen) drawerState.open()
         if (!drawerOpen && drawerState.isOpen) drawerState.close()
+    }
+    LaunchedEffect(drawerState.isOpen) {
+        if (!drawerState.isOpen && drawerOpen) onDrawerChange(false)
     }
     BackHandler(enabled = drawerState.isOpen || page != AppPage.Chat) {
         if (drawerState.isOpen) onDrawerChange(false) else onPageChange(AppPage.Chat)
