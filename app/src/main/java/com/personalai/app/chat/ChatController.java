@@ -67,6 +67,10 @@ public final class ChatController implements AutoCloseable {
 
     public boolean isPreparing() { return preparing; }
     public boolean isGenerating() { return generating; }
+    public boolean isPreparingForConversation(String conversationId) {
+        return preparing && preparingConversationId != null
+                && preparingConversationId.equals(conversationId);
+    }
     public boolean isPreparingForOtherConversation(String conversationId) {
         return preparing && preparingConversationId != null
                 && !preparingConversationId.equals(conversationId);
@@ -166,6 +170,13 @@ public final class ChatController implements AutoCloseable {
     }
 
     public void stop() {
+        if (preparing) {
+            preparationToken++;
+            preparing = false;
+            preparingConversationId = null;
+            listener.onStateChanged(preparing, generating);
+            listener.onStatus("Preparation stopped");
+        }
         if (!generating) return;
         api.cancel();
         generationToken++;
