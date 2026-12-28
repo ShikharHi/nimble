@@ -119,8 +119,6 @@ class ComposeMainActivity : ComponentActivity() {
     private var streamText by mutableStateOf("")
     private var statusText by mutableStateOf("")
     private var inlineError by mutableStateOf("")
-    private var providerRevision by mutableIntStateOf(0)
-    private var memoryRevision by mutableIntStateOf(0)
     private var memoryStatus by mutableStateOf("Your personal context is stored on this device.")
     private var modelDownloadProgress by mutableIntStateOf(-1)
     private var providerDraft by mutableStateOf<ProviderDraft?>(null)
@@ -271,9 +269,6 @@ class ComposeMainActivity : ComponentActivity() {
                     onEditMemory = { memoryToEdit = it; memoryEditorOpen = true },
                     onPinMemory = { memory -> db.toggleMemoryPin(memory.id, !memory.pinned); refreshMemoryState() },
                     onDeleteMemory = { memory -> db.deleteMemory(memory.id); refreshMemoryState() },
-                    onSaveMemory = { category, content, target ->
-                        saveMemory(category, content, target)
-                    },
                     onMemoryRecallChange = { memoryManager.setRecallEnabled(it); refreshMemoryState() },
                     onAutomaticSaveChange = { memoryManager.setAutomaticSaveEnabled(it); refreshMemoryState() },
                     onSemanticChange = { enabled -> setSemanticMemory(enabled) },
@@ -287,8 +282,6 @@ class ComposeMainActivity : ComponentActivity() {
                     onShareConversation = { exportConversation(it) },
                     onSearchQuery = { query -> db.searchMessageResults(query) },
                     onRefreshMemoryStatus = { refreshMemoryStatus() },
-                    providerRevision = providerRevision,
-                    memoryRevision = memoryRevision,
                     providerDraft = providerDraft,
                     onDismissProvider = { providerDraft = null },
                     onSaveProvider = { saveProvider(it) },
@@ -340,7 +333,6 @@ class ComposeMainActivity : ComponentActivity() {
         if (!::providerRepository.isInitialized) return
         providerConfigs = providerRepository.all()
         activeProviderId = providerRepository.activeId()
-        providerRevision++
     }
 
     private fun refreshMemoryState() {
@@ -350,7 +342,6 @@ class ComposeMainActivity : ComponentActivity() {
         automaticMemoryEnabled = memoryManager.isAutomaticSaveEnabled()
         semanticMemoryEnabled = memoryManager.isSemanticRetrievalEnabled()
         embeddingModelInstalled = memoryManager.isModelInstalled()
-        memoryRevision++
     }
 
     private fun refreshChats() {
@@ -630,7 +621,6 @@ class ComposeMainActivity : ComponentActivity() {
         memoryManager.indexExistingAsync(background) { count ->
             runOnUiThread {
                 memoryStatus = "Semantic memory ready"
-                memoryRevision++
                 toast("Indexed " + count + " saved memories.")
             }
         }
