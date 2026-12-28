@@ -1,0 +1,110 @@
+package com.personalai.app;
+
+import com.personalai.app.chat.ChatController;
+import com.personalai.app.data.preferences.AppPreferences;
+
+import org.junit.After;
+import org.junit.Before;
+import org.junit.Test;
+import org.junit.runner.RunWith;
+import org.robolectric.RobolectricTestRunner;
+import org.robolectric.RuntimeEnvironment;
+import org.robolectric.annotation.Config;
+
+import java.util.concurrent.Executor;
+
+import static org.junit.Assert.assertEquals;
+import static org.junit.Assert.assertFalse;
+import static org.junit.Assert.assertTrue;
+
+@RunWith(RobolectricTestRunner.class)
+@Config(sdk = 28)
+public final class ChatControllerTest {
+    private AppDb database;
+    private LocalEmbeddingEngine embeddings;
+    private ChatController controller;
+    private CapturingListener listener;
+
+    @Before public void setUp() {
+        RuntimeEnvironment.getApplication().deleteDatabase("personal_ai.db");
+        database = new AppDb(RuntimeEnvironment.getApplication());
+        AppPreferences preferences = new AppPreferences(RuntimeEnvironment.getApplication());
+        preferences.shared().edit().clear().apply();
+        embeddings = new LocalEmbeddingEngine(RuntimeEnvironment.getApplication());
+        Executor direct = Runnable::run;
+        listener = new CapturingListener();
+        controller = new ChatController(database, new OpenAiClient(), embeddings,
+                preferences, direct, direct, listener);
+    }
+
+    @After public void tearDown() {
+        if (controller != null) controller.close();
+        if (embeddings != null) embeddings.close();
+        if (database != null) database.close();
+        RuntimeEnvironment.getApplication().deleteDatabase("personal_ai.db");
+    }
+
+    @Test public void missingProviderTokenIsRejectedBeforeRequestPreparation() {
+        ApiConfig config = provider();
+        String conversationId = database.createConversation();
+        database.addMessage(conversationId, "user", "Hello");
+
+        controller.generate(config, conversationId);
+
+        assertEquals("Add an API token in provider settings.", listener.toast);
+        assertFalse(controller.isPreparing());
+        assertFalse(controller.isGenerating());
+    }
+
+    @Test public void noUserTurnIsRejectedWithoutStartingGeneration() {
+        ApiConfig config = provider();
+        config.token = "test-token";
+        String conversationId = database.createConversation();
+
+        controller.generate(config, conversationId);
+
+        assertEquals("There is no user message to send.", listener.toast);
+        assertFalse(controller.isPreparing());
+        assertFalse(controller.isGenerating());
+    }
+
+    @Test public void closeInvalidatesFurtherGenerationRequests() {
+        controller.close();
+        ApiConfig config = provider();
+        config.token = "test-token";
+        String conversationId = database.createConversation();
+        database.addMessage(conversationId, "user", "Hello");
+
+        controller.generate(config, conversationId);
+
+        assertFalse(controller.isPreparing());
+        assertFalse(controller.isGenerating());
+        assertTrue(listener.toast == null);
+    }
+
+    private ApiConfig provider() {
+        ApiConfig config = new ApiConfig();
+        config.id = "provider-test";
+        config.name = "Test";
+        config.baseUrl = "https://example.com/v1";
+        config.model = "test-model";
+        return config;
+    }
+
+    private static final class CapturingListener implements ChatController.Listener {
+        String toast;
+        @Override public boolean isConversationVisible(String id) { return true; }
+        @Override public void onStateChanged(boolean preparing, boolean generating) {}
+        @Override public void onStatus(String status) {}
+        @Override public void onToast(String message) { toast = message; }
+        @Override public void onSemanticMemorySuggestion(String lastUserMessage) {}
+        @Override public void onAssistantStarted() {}
+        @Override public void onAssistantText(String fullText) {}
+        @Override public void onAssistantCompleted(String content, long messageId) {}
+        @Override public void onAssistantEmpty() {}
+        @Override public void onAssistantFailed(String partialContent, long messageId, String error) {}
+        @Override public void onScrollToBottom() {}
+        @Override public void onQueueMemoryExtraction(ApiConfig config, String conversationId) {}
+        @Override public void onTitleRefresh() {}
+    }
+}
