@@ -138,6 +138,31 @@ public final class ChatControllerTest {
         assertFalse(controller.isGenerating());
     }
 
+    @Test public void submittedTurnContinuesAfterLeavingConversationDuringPreparation() {
+        controller.close();
+        List<Runnable> queued = new ArrayList<>();
+        listener = new CapturingListener();
+        Executor queuedExecutor = queued::add;
+        controller = new ChatController(database, new OpenAiClient(), embeddings,
+                new AppPreferences(RuntimeEnvironment.getApplication()),
+                queuedExecutor, Runnable::run, listener);
+        ApiConfig config = provider();
+        config.token = "test-token";
+        config.baseUrl = "http://127.0.0.1:1/v1";
+        String conversationId = database.createConversation();
+        database.addMessage(conversationId, "user", "Hello");
+
+        controller.generate(config, conversationId);
+        assertTrue(controller.isPreparing());
+        listener.visible = false;
+        queued.get(0).run();
+
+        assertFalse(controller.isPreparing());
+        assertTrue(controller.isGenerating());
+        assertEquals(0, listener.started);
+        controller.close();
+    }
+
     private ApiConfig provider() {
         ApiConfig config = new ApiConfig();
         config.id = "provider-test";
@@ -150,12 +175,14 @@ public final class ChatControllerTest {
     private static final class CapturingListener implements ChatController.Listener {
         String toast;
         String status;
-        @Override public boolean isConversationVisible(String id) { return true; }
+        boolean visible = true;
+        int started;
+        @Override public boolean isConversationVisible(String id) { return visible; }
         @Override public void onStateChanged(boolean preparing, boolean generating) {}
         @Override public void onStatus(String status) { this.status = status; }
         @Override public void onToast(String message) { toast = message; }
         @Override public void onSemanticMemorySuggestion(String lastUserMessage) {}
-        @Override public void onAssistantStarted() {}
+        @Override public void onAssistantStarted() { started++; }
         @Override public void onAssistantText(String fullText) {}
         @Override public void onAssistantCompleted(String content, long messageId) {}
         @Override public void onAssistantEmpty() {}
