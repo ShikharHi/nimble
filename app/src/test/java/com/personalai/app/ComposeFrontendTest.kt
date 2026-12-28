@@ -26,7 +26,9 @@ class ComposeFrontendTest {
                     isPreparing = false,
                     statusText = "",
                     inlineError = "",
-                    onPrompt = {}
+                    onPrompt = {},
+                    scrollTargetMessageId = -1L,
+                    onSearchTargetConsumed = {}
                 )
             }
         }
