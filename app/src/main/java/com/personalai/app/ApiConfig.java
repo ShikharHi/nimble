@@ -2,19 +2,19 @@ package com.personalai.app;
 
 import org.json.JSONObject;
 
-final class ApiConfig {
-    String id;
-    String name;
-    String baseUrl;
-    String model;
-    String token;
-    String systemPrompt;
-    String headers;
-    double temperature = 0.7;
-    int maxTokens = 1200;
-    int contextWindow = 8192;
-    int timeoutSeconds = 90;
-    boolean streaming = true;
+public final class ApiConfig {
+    public String id;
+    public String name;
+    public String baseUrl;
+    public String model;
+    public String token;
+    public String systemPrompt;
+    public String headers;
+    public double temperature = 0.7;
+    public int maxTokens = 1200;
+    public int contextWindow = 8192;
+    public int timeoutSeconds = 90;
+    public boolean streaming = true;
 
     JSONObject toJson(boolean includeSecret) throws Exception {
         JSONObject json = new JSONObject();

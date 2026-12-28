@@ -48,6 +48,7 @@ The API token is encrypted using AES-GCM with a key held by Android Keystore. Ne
 ## Architecture
 
 - `MainActivity`: Android UI, chat interaction, settings, and background task orchestration.
+- `ui.providers.ProviderEditor`: responsive provider form, inline validation, and save/test actions; persistence and encrypted token handling remain in the activity/data layer.
 - `OpenAiClient`: HTTP chat-completions client, SSE handling, cancellation, and status/error parsing.
 - `ChatRequestBuilder`, `ContextBuilder`, `TokenEstimator`, `SseParser`: request construction, context budgeting, and stream parsing.
 - `AppDb`: SQLite repositories/schema for conversation metadata, messages, memories, provider profiles, and stored memory vectors.

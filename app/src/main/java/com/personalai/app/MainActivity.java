@@ -38,6 +38,8 @@ import androidx.core.view.WindowCompat;
 import androidx.core.view.WindowInsetsCompat;
 import androidx.work.WorkInfo;
 
+import com.personalai.app.ui.providers.ProviderEditor;
+
 import io.noties.markwon.Markwon;
 import io.noties.markwon.ext.tables.TablePlugin;
 import io.noties.markwon.syntax.SyntaxHighlightPlugin;
@@ -1759,90 +1761,24 @@ public final class MainActivity extends Activity {
         config.streaming = old.streaming;
         try { config.token = secrets.get("token_" + old.id); }
         catch (Exception e) { toast("Could not read the saved token: " + e.getMessage()); return; }
-        LinearLayout form = column();
-        addSettingsSectionHeading(form, "CONNECTION");
-        EditText name = addLabeledField(form, "Provider name", "A name to identify this connection", config.name, false);
-        EditText base = addLabeledField(form, "API base URL", "For example, https://host/v1", config.baseUrl, false);
-        EditText model = addLabeledField(form, "Model ID", "The exact model identifier from your provider", config.model, false);
-        EditText token = addLabeledField(form, "API token", config.token.isEmpty()
-                ? "Paste your API token" : "Leave blank to keep the saved token", "", false);
-        token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-
-        addDivider(form);
-        addSettingsSectionHeading(form, "GENERATION");
-        EditText temperature = addLabeledField(form, "Temperature", "0 to 2", Double.toString(config.temperature), false);
-        EditText maxTokens = addLabeledField(form, "Maximum output tokens", "Maximum response length",
-                Integer.toString(config.maxTokens), false);
-        EditText context = addLabeledField(form, "Context window", "Token context limit",
-                Integer.toString(config.contextWindow), false);
-        EditText timeout = addLabeledField(form, "Request timeout", "Seconds before a request times out",
-                Integer.toString(config.timeoutSeconds), false);
-
-        addDivider(form);
-        addSettingsSectionHeading(form, "ADVANCED");
-        EditText headers = addLabeledField(form, "Custom headers", "One Name: value pair per line", config.headers, true);
-        EditText prompt = addLabeledField(form, "Custom system prompt", "Additional instructions sent to this model",
-                config.systemPrompt, true);
-        Switch streaming = addSettingSwitch(form, "Streaming responses",
-                "Show the answer as it is generated.", config.streaming);
-        ScrollView scroll = new ScrollView(this); scroll.addView(form);
-        final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Provider settings")
-                .setView(scroll).setNegativeButton("Cancel", null)
-                .setNeutralButton("Test connection", null)
-                .setPositiveButton("Save", null).create();
-        dialog.setOnShowListener(ignored -> {
-            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
-                try {
-                    config.name = nonempty(name.getText().toString(), "Provider name");
-                    config.baseUrl = nonempty(base.getText().toString(), "API base URL");
-                    config.model = nonempty(model.getText().toString(), "Model ID");
-                    config.temperature = Double.parseDouble(temperature.getText().toString());
-                    config.maxTokens = Integer.parseInt(maxTokens.getText().toString());
-                    config.contextWindow = Integer.parseInt(context.getText().toString());
-                    config.timeoutSeconds = Integer.parseInt(timeout.getText().toString());
-                    config.headers = headers.getText().toString();
-                    config.systemPrompt = prompt.getText().toString();
-                    config.streaming = streaming.isChecked();
-                    String newToken = token.getText().toString().trim();
-                    if (!newToken.isEmpty()) config.token = newToken;
-                    if (config.temperature < 0 || config.temperature > 2 || config.maxTokens < 1
-                            || config.contextWindow < 512 || config.timeoutSeconds < 5) throw new IllegalArgumentException("Check temperature, token, context, and timeout values.");
-                    if (config.token == null || config.token.isEmpty()) throw new IllegalArgumentException("Add an API token.");
-                    secrets.put("token_" + config.id, config.token);
-                    db.saveProvider(config);
-                    if (activeProviderId.isEmpty() || create) {
-                        activeProviderId = config.id;
-                        getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
+        new ProviderEditor(this, config, create, BG, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
+                new ProviderEditor.Listener() {
+                    @Override public void onSave(ApiConfig saved) throws Exception {
+                        secrets.put("token_" + saved.id, saved.token);
+                        db.saveProvider(saved);
+                        if (activeProviderId.isEmpty() || create) {
+                            activeProviderId = saved.id;
+                            getPreferences(MODE_PRIVATE).edit().putString("active_provider", activeProviderId).apply();
+                        }
+                        if (providerScreenVisible) showProviders();
+                        else refreshTitle();
+                        toast("Provider saved.");
                     }
-                    dialog.dismiss();
-                    if (providerScreenVisible) showProviders();
-                    else refreshTitle();
-                    toast("Provider saved.");
-                } catch (Exception e) { toast(e.getMessage() == null ? "Could not save provider." : e.getMessage()); }
-            });
-            dialog.getButton(AlertDialog.BUTTON_NEUTRAL).setOnClickListener(v -> {
-                try {
-                    ApiConfig test = readProviderForm(config, name, base, model, token, temperature, maxTokens, context, timeout, headers, prompt, streaming);
-                    testProvider(test);
-                } catch (Exception e) { toast(e.getMessage()); }
-            });
-        });
-        dialog.show();
-    }
 
-    private ApiConfig readProviderForm(ApiConfig original, EditText name, EditText base, EditText model, EditText token,
-                                       EditText temperature, EditText maxTokens, EditText context, EditText timeout,
-                                       EditText headers, EditText prompt, Switch streaming) throws Exception {
-        ApiConfig c = new ApiConfig();
-        c.id = original.id; c.name = name.getText().toString(); c.baseUrl = nonempty(base.getText().toString(), "API base URL");
-        c.model = nonempty(model.getText().toString(), "Model ID");
-        c.token = token.getText().toString().trim().isEmpty() ? secrets.get("token_" + c.id) : token.getText().toString().trim();
-        c.temperature = Double.parseDouble(temperature.getText().toString());
-        c.maxTokens = Integer.parseInt(maxTokens.getText().toString());
-        c.contextWindow = Integer.parseInt(context.getText().toString());
-        c.timeoutSeconds = Integer.parseInt(timeout.getText().toString());
-        c.headers = headers.getText().toString(); c.systemPrompt = prompt.getText().toString(); c.streaming = streaming.isChecked();
-        return c;
+                    @Override public void onTest(ApiConfig test) {
+                        testProvider(test);
+                    }
+                }).show();
     }
 
     private void testProvider(ApiConfig config) {
@@ -1910,10 +1846,6 @@ public final class MainActivity extends Activity {
         catch (Exception ignored) {}
     }
     private void toast(String message) { if (!destroyed) Toast.makeText(this, message, Toast.LENGTH_LONG).show(); }
-    private String nonempty(String value, String label) {
-        if (value == null || value.trim().isEmpty()) throw new IllegalArgumentException(label + " is required.");
-        return value.trim();
-    }
     private GradientDrawable roundStroke(int color, int radius, int strokeColor) {
         GradientDrawable drawable = new GradientDrawable();
         drawable.setColor(color);
