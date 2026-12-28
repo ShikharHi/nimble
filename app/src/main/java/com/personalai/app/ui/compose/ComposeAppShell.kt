@@ -308,13 +308,20 @@ internal fun ChatPage(
     isPreparing: Boolean, statusText: String, inlineError: String,
     onPrompt: (String) -> Unit, onCopyMessage: (String) -> Unit,
     onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
+    scrollTargetMessageId: Long, onSearchTargetConsumed: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
-    LaunchedEffect(messages.size, streamText) {
-        if (messages.isNotEmpty() || isStreaming) listState.animateScrollToItem(
-            (messages.size + if (isStreaming) 1 else 0).coerceAtLeast(0)
-        )
+    LaunchedEffect(messages.size, streamText, scrollTargetMessageId) {
+        if (scrollTargetMessageId > 0L) {
+            val index = messages.indexOfFirst { it.id == scrollTargetMessageId }
+            if (index >= 0) {
+                listState.animateScrollToItem(index)
+                onSearchTargetConsumed()
+            }
+        } else if (messages.isNotEmpty() || isStreaming) {
+            listState.animateScrollToItem((messages.size + if (isStreaming) 1 else 0).coerceAtLeast(0))
+        }
     }
     if (messages.isEmpty() && !isStreaming && !isPreparing) {
         Column(
