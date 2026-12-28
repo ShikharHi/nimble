@@ -2,6 +2,7 @@ plugins {
     id 'com.android.application'
     id 'org.jetbrains.kotlin.android' version '2.1.20'
     id 'org.jetbrains.kotlin.plugin.compose' version '2.1.20'
+    id 'org.jetbrains.kotlin.kapt' version '2.1.20'
 }
 android {
     namespace 'com.personalai.app'
@@ -53,6 +54,10 @@ dependencies {
     implementation 'androidx.work:work-runtime:2.10.0'
     implementation 'io.noties.markwon:core:4.6.2'
     implementation 'io.noties.markwon:ext-tables:4.6.2'
+    implementation 'io.noties.markwon:syntax-highlight:4.6.2'
+    implementation 'io.noties:prism4j:2.0.0'
+    compileOnly 'io.noties:prism4j-bundler:2.0.0'
+    kapt 'io.noties:prism4j-bundler:2.0.0'
     testImplementation 'junit:junit:4.13.2'
     testImplementation 'org.robolectric:robolectric:4.14.1'
 }
