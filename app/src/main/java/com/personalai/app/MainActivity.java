@@ -1188,7 +1188,6 @@ public final class MainActivity extends Activity {
                         .setPositiveButton("Download", (dialog, which) -> installEmbeddingModel()).show();
             }
         });
-        controls.addView(semantic);
 
         Button modelButton = topButton(embeddingEngine.isInstalled()
                 ? "Remove downloaded local model" : "Download local embedding model · ~23 MB", v -> {
@@ -1230,7 +1229,7 @@ public final class MainActivity extends Activity {
                     toast("Personal memory cleared.");
                 }).show(), Color.rgb(226, 132, 132));
         dataActions.addView(clear, new LinearLayout.LayoutParams(0, dp(40), 1));
-        controls.addView(dataActions);
+        controls.addView(dataActions, actionParams);
         TextView controlsToggle = text("Memory settings  ▾", 13, TEXT, true);
         controlsToggle.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
         controlsToggle.setPadding(0, dp(7), 0, dp(7));
