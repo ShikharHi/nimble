@@ -16,11 +16,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material3.*
 import io.noties.markwon.Markwon
-import io.noties.markwon.ext.tables.TablePlugin
-import io.noties.markwon.syntax.SyntaxHighlightPlugin
-import io.noties.markwon.syntax.Prism4jThemeDarkula
-import io.noties.markwon.syntax.Prism4jThemeDefault
-import io.noties.prism4j.Prism4j
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -513,18 +508,7 @@ internal fun MarkdownContent(markdownText: String, modifier: Modifier = Modifier
     val textColor = MaterialTheme.colorScheme.onBackground
     val backgroundColor = MaterialTheme.colorScheme.background
     val isLight = backgroundColor.red + backgroundColor.green + backgroundColor.blue > 1.5f
-    val markwon = remember(context, isLight) {
-        val prism = Prism4j(PersonalGrammarLocator())
-        Markwon.builder(context)
-            .usePlugin(TablePlugin.create(context))
-            .usePlugin(
-                SyntaxHighlightPlugin.create(
-                    prism,
-                    if (isLight) Prism4jThemeDefault.create() else Prism4jThemeDarkula.create()
-                )
-            )
-            .build()
-    }
+    val markwon = remember(context, isLight) { MarkdownRendererFactory.create(context, isLight) }
     AndroidView(
         modifier = modifier.fillMaxWidth(),
         factory = { viewContext ->
