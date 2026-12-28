@@ -30,7 +30,7 @@ class AgentBackend(context: Context, memoryRepository: AgentMemoryRepository, ap
         register(ScrollScreenTool())
         register(LaunchAndroidAppTool())
     }
-    val runtime = AgentRuntime(OpenAiCompatibleAgentModel(), store, workspace, tools, approval)
+    val runtime = AgentRuntime(OpenAiCompatibleAgentModel(), store, memoryRepository, workspace, tools, approval)
 
     fun provider(
         name: String, baseUrl: String, model: String, apiKey: String,
