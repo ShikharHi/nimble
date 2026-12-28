@@ -5,7 +5,6 @@ import android.app.AlertDialog;
 import android.content.Intent;
 import android.view.View;
 import android.widget.EditText;
-import android.widget.LinearLayout;
 
 import com.personalai.app.AppDb;
 import com.personalai.app.ChatMessage;
