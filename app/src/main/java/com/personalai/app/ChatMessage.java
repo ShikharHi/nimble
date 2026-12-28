@@ -1,9 +1,9 @@
 package com.personalai.app;
 
-final class ChatMessage {
-    long id;
-    String role;
-    String content;
-    long createdAt;
-    ChatMessage(String role, String content) { this.role = role; this.content = content; }
+public final class ChatMessage {
+    public long id;
+    public String role;
+    public String content;
+    public long createdAt;
+    public ChatMessage(String role, String content) { this.role = role; this.content = content; }
 }

@@ -12,17 +12,17 @@ import java.util.UUID;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-final class AppDb extends SQLiteOpenHelper {
-    static final class Conversation {
-        String id, title, summary;
-        boolean pinned, archived;
-        long updatedAt;
+public final class AppDb extends SQLiteOpenHelper {
+    public static final class Conversation {
+        public String id, title, summary;
+        public boolean pinned, archived;
+        public long updatedAt;
     }
-    static final class Memory {
-        long id;
-        String category, content, sourceId;
-        boolean pinned;
-        byte[] embedding;
+    public static final class Memory {
+        public long id;
+        public String category, content, sourceId;
+        public boolean pinned;
+        public byte[] embedding;
     }
 
     AppDb(Context context) { super(context, "personal_ai.db", null, 3); }
