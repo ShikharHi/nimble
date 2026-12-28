@@ -1154,30 +1154,23 @@ public final class MainActivity extends Activity {
         controlDescParams.topMargin = dp(3);
         controls.addView(controlDescription, controlDescParams);
 
-        CheckBox recall = new CheckBox(this);
-        recall.setText("Use saved memories in chat");
-        recall.setTextColor(TEXT);
-        recall.setTextSize(14);
-        recall.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        recall.setChecked(getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true));
-        recall.setOnCheckedChangeListener((button, checked) -> getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", checked).apply());
-        controls.addView(recall);
+        Switch recall = addSettingSwitch(controls, "Use saved memories in chat",
+                "Retrieve relevant saved facts when responding.",
+                getPreferences(MODE_PRIVATE).getBoolean("memory_enabled", true));
+        recall.setOnCheckedChangeListener((button, checked) ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("memory_enabled", checked).apply());
+        addDivider(controls);
 
-        CheckBox automatic = new CheckBox(this);
-        automatic.setText("Automatically extract useful memories");
-        automatic.setTextColor(TEXT);
-        automatic.setTextSize(14);
-        automatic.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        automatic.setChecked(getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true));
-        automatic.setOnCheckedChangeListener((button, checked) -> getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", checked).apply());
-        controls.addView(automatic);
+        Switch automatic = addSettingSwitch(controls, "Automatically save useful memories",
+                "Extract relevant facts after conversations finish.",
+                getPreferences(MODE_PRIVATE).getBoolean("auto_memory", true));
+        automatic.setOnCheckedChangeListener((button, checked) ->
+                getPreferences(MODE_PRIVATE).edit().putBoolean("auto_memory", checked).apply());
+        addDivider(controls);
 
-        CheckBox semantic = new CheckBox(this);
-        semantic.setText("Semantic retrieval (local model)");
-        semantic.setTextColor(TEXT);
-        semantic.setTextSize(14);
-        semantic.setButtonTintList(android.content.res.ColorStateList.valueOf(ACCENT));
-        semantic.setChecked(getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false));
+        Switch semantic = addSettingSwitch(controls, "Semantic retrieval",
+                "Find related memories by meaning using a small local model.",
+                getPreferences(MODE_PRIVATE).getBoolean("semantic_memory", false));
         semantic.setOnCheckedChangeListener((button, checked) -> {
             if (!checked) {
                 getPreferences(MODE_PRIVATE).edit().putBoolean("semantic_memory", false).apply();
@@ -1221,9 +1214,11 @@ public final class MainActivity extends Activity {
         dataActions.setGravity(Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams actionParams = new LinearLayout.LayoutParams(-1, dp(42));
         actionParams.topMargin = dp(8);
-        dataActions.addView(topButton("Export", v -> exportMemories()), new LinearLayout.LayoutParams(0, dp(40), 1));
-        dataActions.addView(topButton("Import", v -> importMemories()), new LinearLayout.LayoutParams(0, dp(40), 1));
-        Button clear = topButton("Clear all", v -> new AlertDialog.Builder(this)
+        dataActions.addView(inlineAction("Export", v -> exportMemories(), TEXT),
+                new LinearLayout.LayoutParams(0, dp(40), 1));
+        dataActions.addView(inlineAction("Import", v -> importMemories(), TEXT),
+                new LinearLayout.LayoutParams(0, dp(40), 1));
+        TextView clear = inlineAction("Clear all", v -> new AlertDialog.Builder(this)
                 .setTitle("Clear all personal memory?")
                 .setMessage("This deletes saved facts and episodic conversation summaries. Chat messages remain in your conversations.")
                 .setNegativeButton("Cancel", null)
@@ -1233,14 +1228,17 @@ public final class MainActivity extends Activity {
                     db.clearAllMemory();
                     renderMemoryList();
                     toast("Personal memory cleared.");
-                }).show());
-        clear.setTextColor(Color.rgb(226, 132, 132));
+                }).show(), Color.rgb(226, 132, 132));
         dataActions.addView(clear, new LinearLayout.LayoutParams(0, dp(40), 1));
         controls.addView(dataActions);
-        Button controlsToggle = topButton("Memory settings  ▾", v -> {
+        TextView controlsToggle = text("Memory settings  ▾", 13, TEXT, true);
+        controlsToggle.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        controlsToggle.setPadding(0, dp(7), 0, dp(7));
+        controlsToggle.setBackground(rippleBackground(Color.TRANSPARENT, 8, Color.TRANSPARENT));
+        controlsToggle.setOnClickListener(v -> {
             boolean show = controls.getVisibility() != View.VISIBLE;
             controls.setVisibility(show ? View.VISIBLE : View.GONE);
-            ((Button) v).setText(show ? "Memory settings  ▴" : "Memory settings  ▾");
+            controlsToggle.setText(show ? "Memory settings  ▴" : "Memory settings  ▾");
         });
         controls.setVisibility(View.GONE);
         root.addView(controlsToggle, new LinearLayout.LayoutParams(-1, dp(42)));
@@ -1342,14 +1340,14 @@ public final class MainActivity extends Activity {
             LinearLayout actions = new LinearLayout(this);
             actions.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
             actions.setPadding(0, dp(7), 0, 0);
-            actions.addView(topButton(memory.pinned ? "Unpin" : "Pin",
-                    v -> { db.toggleMemoryPin(memory.id, !memory.pinned); renderMemoryList(); }), wrap());
-            actions.addView(topButton("Edit", v -> editMemory(memory)), wrap());
-            Button delete = topButton("Delete", v -> new AlertDialog.Builder(this)
+            actions.addView(inlineAction(memory.pinned ? "Unpin" : "Pin",
+                    v -> { db.toggleMemoryPin(memory.id, !memory.pinned); renderMemoryList(); }, TEXT), wrap());
+            actions.addView(inlineAction("Edit", v -> editMemory(memory), TEXT), wrap());
+            TextView delete = inlineAction("Delete", v -> new AlertDialog.Builder(this)
                     .setMessage("Delete this memory?")
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Delete", (dialog, which) -> { db.deleteMemory(memory.id); renderMemoryList(); }).show());
-            delete.setTextColor(Color.rgb(226, 132, 132));
+                    .setPositiveButton("Delete", (dialog, which) -> { db.deleteMemory(memory.id); renderMemoryList(); }).show(),
+                    Color.rgb(226, 132, 132));
             actions.addView(delete, wrap());
             item.addView(actions);
             addDivider(memoryList);
@@ -1763,23 +1761,31 @@ public final class MainActivity extends Activity {
         try { config.token = secrets.get("token_" + old.id); }
         catch (Exception e) { toast("Could not read the saved token: " + e.getMessage()); return; }
         LinearLayout form = column();
-        EditText name = addField(form, "Provider name", config.name, false);
-        EditText base = addField(form, "API base URL (for example https://host/v1)", config.baseUrl, false);
-        EditText model = addField(form, "Model ID", config.model, false);
-        EditText token = addField(form, "API token (stored encrypted)", "", false);
-        token.setHint(config.token.isEmpty() ? "API token" : "Leave blank to keep saved token");
+        addSettingsSectionHeading(form, "CONNECTION");
+        EditText name = addLabeledField(form, "Provider name", "A name to identify this connection", config.name, false);
+        EditText base = addLabeledField(form, "API base URL", "For example, https://host/v1", config.baseUrl, false);
+        EditText model = addLabeledField(form, "Model ID", "The exact model identifier from your provider", config.model, false);
+        EditText token = addLabeledField(form, "API token", config.token.isEmpty()
+                ? "Paste your API token" : "Leave blank to keep the saved token", "", false);
         token.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        EditText temperature = addField(form, "Temperature (0–2)", Double.toString(config.temperature), false);
-        EditText maxTokens = addField(form, "Maximum output tokens", Integer.toString(config.maxTokens), false);
-        EditText context = addField(form, "Context window size", Integer.toString(config.contextWindow), false);
-        EditText timeout = addField(form, "Request timeout in seconds", Integer.toString(config.timeoutSeconds), false);
-        EditText headers = addField(form, "Custom headers (one Name: value per line)", config.headers, true);
-        EditText prompt = addField(form, "Custom system prompt", config.systemPrompt, true);
-        CheckBox streaming = new CheckBox(this);
-        streaming.setText("Use streaming responses");
-        streaming.setTextColor(TEXT);
-        streaming.setChecked(config.streaming);
-        form.addView(streaming);
+
+        addDivider(form);
+        addSettingsSectionHeading(form, "GENERATION");
+        EditText temperature = addLabeledField(form, "Temperature", "0 to 2", Double.toString(config.temperature), false);
+        EditText maxTokens = addLabeledField(form, "Maximum output tokens", "Maximum response length",
+                Integer.toString(config.maxTokens), false);
+        EditText context = addLabeledField(form, "Context window", "Token context limit",
+                Integer.toString(config.contextWindow), false);
+        EditText timeout = addLabeledField(form, "Request timeout", "Seconds before a request times out",
+                Integer.toString(config.timeoutSeconds), false);
+
+        addDivider(form);
+        addSettingsSectionHeading(form, "ADVANCED");
+        EditText headers = addLabeledField(form, "Custom headers", "One Name: value pair per line", config.headers, true);
+        EditText prompt = addLabeledField(form, "Custom system prompt", "Additional instructions sent to this model",
+                config.systemPrompt, true);
+        Switch streaming = addSettingSwitch(form, "Streaming responses",
+                "Show the answer as it is generated.", config.streaming);
         ScrollView scroll = new ScrollView(this); scroll.addView(form);
         final AlertDialog dialog = new AlertDialog.Builder(this).setTitle("Provider settings")
                 .setView(scroll).setNegativeButton("Cancel", null)
@@ -1827,7 +1833,7 @@ public final class MainActivity extends Activity {
 
     private ApiConfig readProviderForm(ApiConfig original, EditText name, EditText base, EditText model, EditText token,
                                        EditText temperature, EditText maxTokens, EditText context, EditText timeout,
-                                       EditText headers, EditText prompt, CheckBox streaming) throws Exception {
+                                       EditText headers, EditText prompt, Switch streaming) throws Exception {
         ApiConfig c = new ApiConfig();
         c.id = original.id; c.name = name.getText().toString(); c.baseUrl = nonempty(base.getText().toString(), "API base URL");
         c.model = nonempty(model.getText().toString(), "Model ID");
