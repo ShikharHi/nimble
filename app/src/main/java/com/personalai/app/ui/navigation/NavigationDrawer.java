@@ -8,6 +8,7 @@ import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -21,7 +22,7 @@ import com.personalai.app.ui.components.LineIconDrawable;
 
 import java.util.List;
 
-/** Owns the mobile navigation drawer presentation; navigation decisions stay in the host. */
+/** Mobile navigation drawer with explicit navigation, recent chats, and account status sections. */
 public final class NavigationDrawer {
     public interface Listener {
         void onNewChat();
@@ -39,6 +40,7 @@ public final class NavigationDrawer {
     private final int background, surface, surfaceHigh, border, textColor, mutedColor, accentColor;
     private final List<AppDb.Conversation> conversations;
     private final String activeConversationId;
+    private final String providerSummary;
     private final Listener listener;
     private FrameLayout overlay;
     private boolean closed;
@@ -46,7 +48,7 @@ public final class NavigationDrawer {
     public NavigationDrawer(Activity activity, int background, int surface, int surfaceHigh,
                             int border, int textColor, int mutedColor, int accentColor,
                             List<AppDb.Conversation> conversations, String activeConversationId,
-                            Listener listener) {
+                            String providerSummary, Listener listener) {
         this.activity = activity;
         this.background = background;
         this.surface = surface;
@@ -57,80 +59,84 @@ public final class NavigationDrawer {
         this.accentColor = accentColor;
         this.conversations = conversations;
         this.activeConversationId = activeConversationId;
+        this.providerSummary = providerSummary == null || providerSummary.trim().isEmpty()
+                ? "No model connected · Open settings" : providerSummary;
         this.listener = listener;
     }
 
     public NavigationDrawer show() {
         if (overlay != null || closed) return this;
         ViewGroup decor = (ViewGroup) activity.getWindow().getDecorView();
+
         overlay = new FrameLayout(activity);
         overlay.setFocusableInTouchMode(true);
         overlay.setBackgroundColor(Color.TRANSPARENT);
 
         View scrim = new View(activity);
-        scrim.setBackgroundColor(Color.argb(158, 0, 0, 0));
+        scrim.setBackgroundColor(Color.argb(154, 0, 0, 0));
         scrim.setOnClickListener(v -> dismiss());
         overlay.addView(scrim, new FrameLayout.LayoutParams(-1, -1));
 
         LinearLayout drawer = new LinearLayout(activity);
         drawer.setOrientation(LinearLayout.VERTICAL);
         drawer.setBackgroundColor(surface);
-        drawer.setElevation(dp(22));
+        drawer.setElevation(dp(18));
+        drawer.setClipToPadding(false);
         ViewCompat.setOnApplyWindowInsetsListener(drawer, (view, windowInsets) -> {
             Insets bars = windowInsets.getInsets(WindowInsetsCompat.Type.systemBars());
-            view.setPadding(dp(8) + bars.left, dp(8) + bars.top,
-                    dp(8) + bars.right, dp(8) + bars.bottom);
+            view.setPadding(dp(16) + bars.left, dp(12) + bars.top,
+                    dp(12) + bars.right, dp(12) + bars.bottom);
             return windowInsets;
         });
 
         LinearLayout brand = new LinearLayout(activity);
         brand.setGravity(Gravity.CENTER_VERTICAL);
-        brand.setPadding(0, dp(2), 0, dp(12));
-        TextView brandIcon = text("", 18, background, true);
-        brandIcon.setGravity(Gravity.CENTER);
-        brandIcon.setBackground(round(accentColor, 14));
-        Drawable brandMark = new LineIconDrawable("sparkles", background);
-        brandMark.setBounds(0, 0, dp(21), dp(21));
-        brandIcon.setCompoundDrawables(null, brandMark, null, null);
-        brand.addView(brandIcon, new LinearLayout.LayoutParams(dp(38), dp(38)));
+        brand.setPadding(0, dp(4), 0, dp(14));
+        TextView brandMark = new TextView(activity);
+        brandMark.setGravity(Gravity.CENTER);
+        brandMark.setBackground(round(accentColor, 13));
+        brandMark.setCompoundDrawables(null, icon("sparkles", background, 22), null, null);
+        brand.addView(brandMark, new LinearLayout.LayoutParams(dp(42), dp(42)));
 
         LinearLayout brandCopy = new LinearLayout(activity);
         brandCopy.setOrientation(LinearLayout.VERTICAL);
         brandCopy.setPadding(dp(12), 0, 0, 0);
-        brandCopy.addView(text("Personal AI", 16, textColor, true));
-        TextView tagline = text("Your private assistant", 11, mutedColor, false);
+        brandCopy.addView(text("Personal AI", 17, textColor, true));
+        TextView tagline = text("Your private assistant", 12, mutedColor, false);
         LinearLayout.LayoutParams taglineParams = new LinearLayout.LayoutParams(-1, -2);
         taglineParams.topMargin = dp(2);
         brandCopy.addView(tagline, taglineParams);
         brand.addView(brandCopy, new LinearLayout.LayoutParams(0, -2, 1));
+
+        TextView close = new TextView(activity);
+        close.setGravity(Gravity.CENTER);
+        close.setBackground(ripple(Color.TRANSPARENT, 12));
+        close.setCompoundDrawables(null, icon("close", mutedColor, 20), null, null);
+        close.setContentDescription("Close navigation");
+        close.setOnClickListener(v -> dismiss());
+        brand.addView(close, new LinearLayout.LayoutParams(dp(42), dp(42)));
         drawer.addView(brand);
         drawer.addView(divider());
 
-        LinearLayout newChat = navigationRow("edit", "New chat", true, v -> {
-            dismiss();
-            listener.onNewChat();
-        });
-        LinearLayout.LayoutParams newChatParams = new LinearLayout.LayoutParams(-1, dp(48));
-        newChatParams.topMargin = dp(12);
-        drawer.addView(newChat, newChatParams);
-        drawer.addView(navigationRow("search", "Search", false, v -> {
-            dismiss();
-            listener.onSearch();
-        }), new LinearLayout.LayoutParams(-1, dp(46)));
+        LinearLayout primary = new LinearLayout(activity);
+        primary.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout.LayoutParams primaryParams = new LinearLayout.LayoutParams(-1, -2);
+        primaryParams.topMargin = dp(12);
+        drawer.addView(primary, primaryParams);
+        primary.addView(navigationRow("edit", "New chat", true, listener::onNewChat, background));
+        primary.addView(navigationRow("search", "Search", false, listener::onSearch, textColor));
 
         LinearLayout recentHeader = new LinearLayout(activity);
         recentHeader.setGravity(Gravity.CENTER_VERTICAL);
-        recentHeader.setPadding(dp(4), dp(16), dp(4), dp(7));
-        recentHeader.addView(text("Recent", 12, mutedColor, true),
-                new LinearLayout.LayoutParams(0, -2, 1));
-        TextView allChats = text("See all", 12, textColor, true);
-        allChats.setPadding(dp(8), dp(6), dp(8), dp(6));
-        allChats.setBackground(ripple(Color.TRANSPARENT, 10));
-        allChats.setOnClickListener(v -> {
-            dismiss();
-            listener.onShowConversations();
-        });
-        recentHeader.addView(allChats);
+        recentHeader.setPadding(dp(3), dp(19), dp(3), dp(8));
+        TextView recentTitle = text("RECENT CHATS", 11, mutedColor, true);
+        recentTitle.setLetterSpacing(0.08f);
+        recentHeader.addView(recentTitle, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView viewAll = text("View all", 12, textColor, true);
+        viewAll.setPadding(dp(10), dp(7), dp(4), dp(7));
+        viewAll.setBackground(ripple(Color.TRANSPARENT, 8));
+        viewAll.setOnClickListener(v -> runNavigation(listener::onShowConversations));
+        recentHeader.addView(viewAll);
         drawer.addView(recentHeader);
 
         ScrollView recentScroll = new ScrollView(activity);
@@ -139,65 +145,109 @@ public final class NavigationDrawer {
         LinearLayout recentList = new LinearLayout(activity);
         recentList.setOrientation(LinearLayout.VERTICAL);
         recentList.setPadding(0, 0, 0, dp(8));
-        int count = Math.min(conversations.size(), 12);
+
+        int count = conversations == null ? 0 : Math.min(conversations.size(), 12);
         for (int i = 0; i < count; i++) {
             AppDb.Conversation item = conversations.get(i);
-            TextView row = text(item.title, 14, textColor, false);
-            row.setSingleLine(true);
-            row.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            String title = item.title == null || item.title.trim().isEmpty() ? "Untitled chat" : item.title.trim();
+            boolean selected = item.id != null && item.id.equals(activeConversationId);
+            LinearLayout row = new LinearLayout(activity);
             row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(12), 0, dp(10), 0);
-            row.setBackground(ripple(item.id.equals(activeConversationId)
-                    ? surfaceHigh : Color.TRANSPARENT, 10));
-            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(42));
-            rowParams.bottomMargin = dp(2);
+            row.setPadding(dp(10), 0, dp(10), 0);
+            row.setBackground(ripple(selected ? surfaceHigh : Color.TRANSPARENT, 10));
+
+            ImageView chatIcon = imageIcon("chat", selected ? textColor : mutedColor, 18);
+            LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(22), dp(22));
+            iconParams.rightMargin = dp(10);
+            row.addView(chatIcon, iconParams);
+
+            TextView label = text(title, 14, textColor, selected);
+            label.setSingleLine(true);
+            label.setEllipsize(android.text.TextUtils.TruncateAt.END);
+            row.addView(label, new LinearLayout.LayoutParams(0, -1, 1));
+
+            LinearLayout.LayoutParams rowParams = new LinearLayout.LayoutParams(-1, dp(44));
+            rowParams.bottomMargin = dp(3);
             recentList.addView(row, rowParams);
-            row.setOnClickListener(v -> {
-                dismiss();
-                listener.onSelectConversation(item);
-            });
+            row.setOnClickListener(v -> runNavigation(() -> listener.onSelectConversation(item)));
             row.setOnLongClickListener(v -> {
                 dismiss();
                 listener.onConversationLongPress(item);
                 return true;
             });
         }
+
         if (count == 0) {
-            TextView empty = text("Your recent chats will appear here.", 13, mutedColor, false);
-            empty.setPadding(dp(12), dp(12), dp(12), dp(12));
+            LinearLayout empty = new LinearLayout(activity);
+            empty.setOrientation(LinearLayout.VERTICAL);
+            empty.setPadding(dp(12), dp(14), dp(12), dp(14));
+            empty.setBackground(round(surfaceHigh, 12));
+            empty.addView(text("Your chats will appear here", 14, textColor, true));
+            TextView hint = text("Start a conversation to keep it in your recent list.", 12, mutedColor, false);
+            hint.setLineSpacing(dp(2), 1f);
+            LinearLayout.LayoutParams hintParams = new LinearLayout.LayoutParams(-1, -2);
+            hintParams.topMargin = dp(4);
+            empty.addView(hint, hintParams);
             recentList.addView(empty);
         }
         recentScroll.addView(recentList);
         drawer.addView(recentScroll, new LinearLayout.LayoutParams(-1, 0, 1));
 
         drawer.addView(divider());
+        TextView personalTitle = text("PERSONAL", 11, mutedColor, true);
+        personalTitle.setLetterSpacing(0.08f);
+        LinearLayout.LayoutParams personalTitleParams = new LinearLayout.LayoutParams(-1, -2);
+        personalTitleParams.topMargin = dp(12);
+        personalTitleParams.bottomMargin = dp(5);
+        drawer.addView(personalTitle, personalTitleParams);
+
         LinearLayout footer = new LinearLayout(activity);
         footer.setOrientation(LinearLayout.VERTICAL);
-        footer.setPadding(0, dp(6), 0, dp(2));
-        footer.addView(navigationRow("memory", "Memory", false, v -> {
-            dismiss();
-            listener.onMemory();
-        }), new LinearLayout.LayoutParams(-1, dp(46)));
-        footer.addView(navigationRow("providers", "Model providers", false, v -> {
-            dismiss();
-            listener.onProviders();
-        }), new LinearLayout.LayoutParams(-1, dp(46)));
-        footer.addView(navigationRow("settings", "Settings", false, v -> {
-            dismiss();
-            listener.onSettings();
-        }), new LinearLayout.LayoutParams(-1, dp(46)));
+        footer.addView(navigationRow("memory", "Memory", false, listener::onMemory, textColor));
+        footer.addView(navigationRow("providers", "Model providers", false, listener::onProviders, textColor));
+        footer.addView(navigationRow("settings", "Settings", false, listener::onSettings, textColor));
         drawer.addView(footer);
 
-        int drawerWidth = Math.min(dp(360),
-                (int) (activity.getResources().getDisplayMetrics().widthPixels * 0.88f));
+        LinearLayout provider = new LinearLayout(activity);
+        provider.setGravity(Gravity.CENTER_VERTICAL);
+        provider.setPadding(dp(12), dp(10), dp(12), dp(10));
+        provider.setBackground(ripple(surfaceHigh, 12));
+        ImageView providerIcon = imageIcon("providers", accentColor, 21);
+        LinearLayout.LayoutParams providerIconParams = new LinearLayout.LayoutParams(dp(28), dp(28));
+        providerIconParams.rightMargin = dp(10);
+        provider.addView(providerIcon, providerIconParams);
+        LinearLayout providerCopy = new LinearLayout(activity);
+        providerCopy.setOrientation(LinearLayout.VERTICAL);
+        providerCopy.addView(text("ACTIVE MODEL", 10, mutedColor, true));
+        TextView providerName = text(providerSummary, 12, textColor, false);
+        providerName.setMaxLines(2);
+        providerName.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout.LayoutParams providerNameParams = new LinearLayout.LayoutParams(-1, -2);
+        providerNameParams.topMargin = dp(3);
+        providerCopy.addView(providerName, providerNameParams);
+        provider.addView(providerCopy, new LinearLayout.LayoutParams(0, -2, 1));
+        provider.setOnClickListener(v -> runNavigation(listener::onProviders));
+        LinearLayout.LayoutParams providerParams = new LinearLayout.LayoutParams(-1, -2);
+        providerParams.topMargin = dp(10);
+        providerParams.bottomMargin = dp(4);
+        drawer.addView(provider, providerParams);
+
+        int screenWidth = activity.getResources().getDisplayMetrics().widthPixels;
+        int drawerWidth = Math.min(dp(344), (int) (screenWidth * 0.88f));
         overlay.addView(drawer, new FrameLayout.LayoutParams(drawerWidth, -1, Gravity.START));
         decor.addView(overlay, new ViewGroup.LayoutParams(-1, -1));
+        ViewCompat.requestApplyInsets(overlay);
         overlay.requestFocus();
         drawer.setTranslationX(-drawerWidth);
         drawer.post(() -> {
-            if (!closed && overlay != null) drawer.animate().translationX(0).setDuration(200).start();
+            if (!closed && overlay != null) drawer.animate().translationX(0).setDuration(190).start();
         });
         return this;
+    }
+
+    private void runNavigation(Runnable action) {
+        dismiss();
+        action.run();
     }
 
     public void close() {
@@ -215,29 +265,46 @@ public final class NavigationDrawer {
         listener.onClosed();
     }
 
-    private LinearLayout navigationRow(String icon, String label, boolean primary,
-                                       View.OnClickListener action) {
+    private LinearLayout navigationRow(String name, String label, boolean primary,
+                                       Runnable action, int foreground) {
         LinearLayout row = new LinearLayout(activity);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), 0, dp(12), 0);
-        row.setBackground(ripple(primary ? surfaceHigh : Color.TRANSPARENT, 12));
+        row.setBackground(ripple(primary ? accentColor : Color.TRANSPARENT, 12));
+        row.setMinimumHeight(dp(48));
         row.setClickable(true);
         row.setFocusable(true);
-        TextView title = text(label, 14, textColor, primary);
-        title.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
-        Drawable graphic = new LineIconDrawable(icon, primary ? accentColor : mutedColor);
-        int iconSize = dp(19);
-        graphic.setBounds(0, 0, iconSize, iconSize);
-        title.setCompoundDrawables(graphic, null, null, null);
-        title.setCompoundDrawablePadding(dp(14));
-        row.addView(title, new LinearLayout.LayoutParams(-1, -1));
-        row.setOnClickListener(action);
+        ImageView graphic = imageIcon(name, foreground, 21);
+        LinearLayout.LayoutParams iconParams = new LinearLayout.LayoutParams(dp(24), dp(24));
+        iconParams.rightMargin = dp(14);
+        row.addView(graphic, iconParams);
+        TextView title = text(label, 14, primary ? background : textColor, primary);
+        title.setGravity(Gravity.CENTER_VERTICAL);
+        row.addView(title, new LinearLayout.LayoutParams(0, -1, 1));
+        row.setOnClickListener(v -> runNavigation(action));
         return row;
+    }
+
+    private ImageView imageIcon(String name, int color, int size) {
+        ImageView view = new ImageView(activity);
+        view.setImageDrawable(icon(name, color, size));
+        view.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        view.setContentDescription(null);
+        return view;
+    }
+
+    private Drawable icon(String name, int color, int size) {
+        LineIconDrawable drawable = new LineIconDrawable(name, color);
+        drawable.setBounds(0, 0, dp(size), dp(size));
+        return drawable;
     }
 
     private View divider() {
         View line = new View(activity);
         line.setBackgroundColor(border);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, dp(1));
+        params.topMargin = dp(2);
+        params.bottomMargin = dp(2);
         return line;
     }
 
@@ -246,7 +313,9 @@ public final class NavigationDrawer {
         view.setText(value);
         view.setTextSize(size);
         view.setTextColor(color);
-        if (bold) view.setTypeface(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD);
+        view.setIncludeFontPadding(false);
+        if (bold) view.setTypeface(android.graphics.Typeface.create("sans-serif-medium",
+                android.graphics.Typeface.BOLD));
         return view;
     }
 
@@ -258,9 +327,10 @@ public final class NavigationDrawer {
     }
 
     private android.graphics.drawable.Drawable ripple(int fill, int radius) {
-        int rippleColor = Color.argb(44, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor));
+        int rippleColor = Color.argb(34, Color.red(accentColor), Color.green(accentColor), Color.blue(accentColor));
         return new android.graphics.drawable.RippleDrawable(
-                android.content.res.ColorStateList.valueOf(rippleColor), round(fill, radius), round(fill, radius));
+                android.content.res.ColorStateList.valueOf(rippleColor),
+                round(fill, radius), round(fill, radius));
     }
 
     private int dp(int value) {
