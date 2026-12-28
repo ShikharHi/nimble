@@ -44,6 +44,7 @@ import com.personalai.app.ui.conversations.ConversationsScreen;
 import com.personalai.app.ui.settings.SettingsScreen;
 import com.personalai.app.ui.memory.MemoryListView;
 import com.personalai.app.ui.memory.MemoryScreen;
+import com.personalai.app.ui.memory.MemoryScreenController;
 import com.personalai.app.ui.chat.ChatScreen;
 import com.personalai.app.ui.chat.MessageAdapter;
 import com.personalai.app.ui.components.AppButton;
@@ -105,9 +106,7 @@ public final class MainActivity extends Activity {
     private boolean providerScreenVisible;
     private boolean providerReturnToSettings;
     private boolean memoryReturnToSettings;
-    private EditText memorySearchField;
-    private MemoryListView memoryListView;
-    private MemoryScreen memoryScreen;
+    private MemoryScreenController memoryScreenController;
     private String memoryCategoryFilter = "All";
 
     @Override protected void onCreate(Bundle state) {
@@ -565,133 +564,48 @@ public final class MainActivity extends Activity {
         memoryScreenVisible = true;
         conversationScreenVisible = false;
 
-        memoryListView = new MemoryListView(this, SURFACE, BORDER, TEXT, MUTED, ACCENT,
-                Color.rgb(226, 132, 132), new MemoryListView.DataSource() {
-                    @Override public List<AppDb.Memory> search(String query) { return db.memories(query); }
-                    @Override public String conversationTitle(String id) { return db.conversationTitle(id); }
-                }, new MemoryListView.Listener() {
-                    @Override public void onTogglePin(AppDb.Memory memory) {
-                        db.toggleMemoryPin(memory.id, !memory.pinned);
-                        renderMemoryList();
-                    }
-                    @Override public void onEdit(AppDb.Memory memory) { editMemory(memory); }
-                    @Override public void onDelete(AppDb.Memory memory) {
-                        new AlertDialog.Builder(MainActivity.this).setMessage("Delete this memory?")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Delete", (dialog, which) -> {
-                                    db.deleteMemory(memory.id);
-                                    renderMemoryList();
-                                }).show();
-                    }
-                    @Override public void onOpenSource(AppDb.Memory memory) {
-                        memoryScreenVisible = false;
-                        settingsScreenVisible = false;
-                        conversationId = memory.sourceId;
-                        buildChat();
-                        refreshMessages();
-                    }
-                });
-
-        memoryScreen = new MemoryScreen(this, BG, SURFACE, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
-                Color.rgb(226, 132, 132),
-                preferences.shared().getBoolean("memory_enabled", true),
-                preferences.shared().getBoolean("auto_memory", true),
-                preferences.shared().getBoolean("semantic_memory", false),
-                embeddingEngine.isInstalled(),
-                "Memory is ready.", memoryCategoryFilter,
-                memoryListView, new MemoryScreen.Listener() {
+        memoryScreenController = new MemoryScreenController(this, db, memoryManager, background,
+                BG, SURFACE, SURFACE_HIGH, BORDER, TEXT, MUTED, ACCENT,
+                Color.rgb(226, 132, 132), new MemoryScreenController.Listener() {
                     @Override public void onBack() {
                         memoryScreenVisible = false;
                         if (memoryReturnToSettings) showSettings();
                         else { buildChat(); refreshMessages(); }
                     }
-                    @Override public void onAddMemory() { editMemory(null); }
-                    @Override public void onSearchChanged(String query) { renderMemoryList(); }
-                    @Override public void onCategoryChanged(String category) {
-                        memoryCategoryFilter = category;
-                        renderMemoryList();
+                    @Override public void onOpenConversation(String sourceId) {
+                        memoryScreenVisible = false;
+                        settingsScreenVisible = false;
+                        conversationId = sourceId;
+                        buildChat();
+                        refreshMessages();
                     }
-                    @Override public void onMemoryRecallChanged(boolean enabled) {
-                        preferences.shared().edit().putBoolean("memory_enabled", enabled).apply();
-                    }
-                    @Override public void onAutomaticSaveChanged(boolean enabled) {
-                        preferences.shared().edit().putBoolean("auto_memory", enabled).apply();
-                    }
-                    @Override public void onSemanticRetrievalChanged(boolean enabled) {
-                        if (!enabled) {
-                            preferences.shared().edit().putBoolean("semantic_memory", false).apply();
-                            return;
-                        }
-                        if (embeddingEngine.isInstalled()) {
-                            preferences.shared().edit().putBoolean("semantic_memory", true).apply();
-                            indexExistingMemories();
-                        } else {
-                            memoryScreen.setSemanticChecked(false);
-                            new AlertDialog.Builder(MainActivity.this)
-                                    .setTitle("Install local semantic model?")
-                                    .setMessage("Download the quantized MiniLM embedding model (about 23 MB). It runs entirely on this phone. Keyword search works without this optional download.")
-                                    .setNegativeButton("Not now", null)
-                                    .setPositiveButton("Download", (dialog, which) -> installEmbeddingModel()).show();
-                        }
-                    }
-                    @Override public void onEmbeddingModelAction() {
-                        if (!embeddingEngine.isInstalled()) {
-                            installEmbeddingModel();
-                            return;
-                        }
-                        new AlertDialog.Builder(MainActivity.this).setTitle("Remove local embedding model?")
-                                .setMessage("This removes the model files and semantic vectors. Saved memories and keyword recall stay available.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Remove", (dialog, which) -> {
-                                    preferences.shared().edit().putBoolean("semantic_memory", false).apply();
-                                    embeddingEngine.uninstall();
-                                    db.clearMemoryEmbeddings();
-                                    db.clearConversationEmbeddings();
-                                    memoryScreen.setEmbeddingModelInstalled(false);
-                                    memoryScreen.setSemanticChecked(false);
-                                    renderMemoryList();
-                                    toast("Local model removed. Keyword recall is still available.");
-                                }).show();
-                    }
+                    @Override public void onInstallModel() { installEmbeddingModel(); }
                     @Override public void onExport() { exportMemories(); }
                     @Override public void onImport() { importMemories(); }
-                    @Override public void onClearAll() {
-                        new AlertDialog.Builder(MainActivity.this).setTitle("Clear all personal memory?")
-                                .setMessage("This deletes saved facts and episodic conversation summaries. Chat messages remain in your conversations.")
-                                .setNegativeButton("Cancel", null)
-                                .setPositiveButton("Clear", (dialog, which) -> {
-                                    memoryManager.clearAll();
-                                    renderMemoryList();
-                                    toast("Personal memory cleared.");
-                                }).show();
-                    }
+                    @Override public void onToast(String message) { toast(message); }
                 });
-        memorySearchField = memoryScreen.searchField();
-        memoryCategoryFilter = memoryScreen.categoryFilter();
-        root = (LinearLayout) memoryScreen.view();
+        root = (LinearLayout) memoryScreenController.show(
+                preferences.getBoolean("memory_enabled", true),
+                memoryManager.isAutomaticSaveEnabled(),
+                memoryManager.isSemanticRetrievalEnabled(),
+                "Memory is ready.", memoryCategoryFilter);
         setContentView(root);
         applyRootInsets(root);
-        renderMemoryList();
         refreshMemoryWorkStatus();
     }
 
     private void refreshMemoryWorkStatus() {
-        if (memoryManager == null) return;
-        memoryManager.refreshWorkStatus(background, message -> runOnUiThread(() -> {
-            if (memoryScreenVisible && memoryScreen != null && !destroyed) {
-                memoryScreen.setStatus(message);
-            }
-        }));
+        if (!memoryScreenVisible || memoryScreenController == null) return;
+        memoryScreenController.refreshWorkStatus(background);
     }
 
     private void renderMemoryList() {
-        if (!memoryScreenVisible || memoryListView == null) return;
-        String query = memorySearchField == null ? "" : memorySearchField.getText().toString();
-        memoryListView.refresh(query, memoryCategoryFilter);
+        if (!memoryScreenVisible || memoryScreenController == null) return;
+        memoryScreenController.refresh();
     }
 
     private void updateMemoryScreenStatus(String message) {
-        if (memoryScreenVisible && memoryScreen != null) memoryScreen.setStatus(message);
+        if (memoryScreenController != null) memoryScreenController.setStatus(message);
     }
 
     private void installEmbeddingModel() {
@@ -699,8 +613,8 @@ public final class MainActivity extends Activity {
         memoryManager.downloadAndIndex(background, new MemoryManager.ModelListener() {
             @Override public void onProgress(int percent) {
                 runOnUiThread(() -> {
-                    if (!destroyed && memoryScreenVisible && memoryScreen != null) {
-                        memoryScreen.setStatus("Downloading local memory model · " + percent + "%");
+                    if (!destroyed && memoryScreenVisible && memoryScreenController != null) {
+                        memoryScreenController.setStatus("Downloading local memory model · " + percent + "%");
                     }
                 });
             }
@@ -708,9 +622,9 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed) return;
                     updateMemoryScreenStatus("Local semantic model installed · indexing memories…");
-                    if (memoryScreen != null) {
-                        memoryScreen.setEmbeddingModelInstalled(true);
-                        memoryScreen.setSemanticChecked(true);
+                    if (memoryScreenController != null) {
+                        memoryScreenController.setEmbeddingModelInstalled(true);
+                        memoryScreenController.setSemanticChecked(true);
                     }
                     toast("Local embedding model installed. Indexing saved memories…");
                 });
@@ -719,7 +633,7 @@ public final class MainActivity extends Activity {
                 runOnUiThread(() -> {
                     if (destroyed) return;
                     updateMemoryScreenStatus("Semantic memory ready");
-                    if (memoryScreenVisible) renderMemoryList();
+                    renderMemoryList();
                     toast("Indexed " + count + " saved memories on this device.");
                 });
             }
@@ -734,54 +648,11 @@ public final class MainActivity extends Activity {
         });
     }
 
-    private void indexExistingMemories() {
-        memoryManager.indexExistingAsync(background, count -> runOnUiThread(() -> {
-            if (destroyed) return;
-            updateMemoryScreenStatus("Semantic memory ready");
-            if (memoryScreenVisible) renderMemoryList();
-            toast("Indexed " + count + " saved memories on this device.");
-        }));
-    }
 
-    private void queueMemoryEmbedding(long memoryId, String content) {
-        memoryManager.queueEmbedding(background, memoryId, content);
-    }
 
-    private void editMemory(AppDb.Memory memory) {
-        LinearLayout form = column();
-        EditText category = editField(memory == null ? "Personal" : memory.category, false);
-        category.setHint("Category");
-        EditText content = editField(memory == null ? "" : memory.content, true);
-        content.setHint("A concise fact to remember");
-        form.addView(category); form.addView(content);
-        AlertDialog.Builder builder = new AlertDialog.Builder(this).setTitle(memory == null ? "Add memory" : "Edit memory")
-                .setView(form).setNegativeButton("Cancel", null)
-                .setPositiveButton("Save", (d, w) -> {
-                    String fact = content.getText().toString().trim();
-                    if (fact.isEmpty()) { toast("Memory cannot be empty."); return; }
-                    String group = category.getText().toString().trim();
-                    if (group.isEmpty()) group = "Other";
-                    if (memory == null) {
-                        if (db.saveMemory(group, fact, "")) {
-                            queueMemoryEmbedding(db.findMemoryId(fact, ""), fact);
-                        } else {
-                            toast("That memory is already saved.");
-                            return;
-                        }
-                    } else {
-                        db.updateMemory(memory.id, group, fact);
-                        queueMemoryEmbedding(memory.id, fact);
-                    }
-                    toast("Memory saved.");
-                    if (memoryScreenVisible) renderMemoryList();
-                });
-        if (memory != null) builder.setNeutralButton(memory.pinned ? "Unpin" : "Pin", (d, w) ->
-                db.toggleMemoryPin(memory.id, !memory.pinned));
-        if (memory != null) builder.setNegativeButton("Delete", (d, w) ->
-                new AlertDialog.Builder(this).setMessage("Delete this saved memory?")
-                        .setNegativeButton("Cancel", null).setPositiveButton("Delete", (x, y) -> db.deleteMemory(memory.id)).show());
-        builder.show();
-    }
+
+
+
 
     private void showSettings() {
         settingsScreenVisible = true;
@@ -1081,7 +952,7 @@ public final class MainActivity extends Activity {
         try (java.io.InputStream input = getContentResolver().openInputStream(uri)) {
             if (input == null) throw new IllegalStateException("Could not open the selected file.");
             int imported = MemoryBackupManager.read(db, input,
-                    (memoryId, content) -> queueMemoryEmbedding(memoryId, content));
+                    (memoryId, content) -> memoryManager.queueEmbedding(background, memoryId, content));
             if (memoryScreenVisible) renderMemoryList();
             toast("Imported " + imported + " new memories.");
         } catch (Exception error) {
