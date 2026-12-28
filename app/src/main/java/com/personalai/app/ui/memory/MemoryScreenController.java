@@ -247,13 +247,7 @@ public final class MemoryScreenController {
                 database.toggleMemoryPin(memory.id, !memory.pinned);
                 refresh();
             });
-            builder.setNegativeButton("Delete", (dialog, which) ->
-                    new AlertDialog.Builder(activity).setMessage("Delete this saved memory?")
-                            .setNegativeButton("Cancel", null)
-                            .setPositiveButton("Delete", (confirm, selected) -> {
-                                database.deleteMemory(memory.id);
-                                refresh();
-                            }).show());
+            // Delete remains available as a separate list action; keep Cancel visible in the editor.
         }
         builder.show();
     }
