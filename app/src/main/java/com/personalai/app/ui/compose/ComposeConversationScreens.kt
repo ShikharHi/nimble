@@ -31,6 +31,7 @@ internal fun ConversationsPage(
     onAction: (String, AppDb.Conversation) -> Unit,
     onSearchResult: (AppDb.SearchResult) -> Unit,
     onSearchQuery: (String) -> List<AppDb.SearchResult>,
+    onShareConversation: (AppDb.Conversation) -> Unit,
     modifier: Modifier = Modifier
 ) {
     var query by remember { mutableStateOf("") }
@@ -104,7 +105,8 @@ internal fun ConversationsPage(
                     item = item,
                     selected = item.id == currentId,
                     onOpen = { onOpen(item.id) },
-                    onAction = onAction
+                    onAction = onAction,
+                    onShare = { onShareConversation(item) }
                 )
             }
             if (filtered.isEmpty() && results.isEmpty()) {
@@ -122,7 +124,8 @@ internal fun ConversationsPage(
 @Composable
 private fun ConversationCard(
     item: AppDb.Conversation, selected: Boolean,
-    onOpen: () -> Unit, onAction: (String, AppDb.Conversation) -> Unit
+    onOpen: () -> Unit, onAction: (String, AppDb.Conversation) -> Unit,
+    onShare: () -> Unit
 ) {
     var menu by remember { mutableStateOf(false) }
     var renaming by remember { mutableStateOf(false) }
@@ -145,6 +148,7 @@ private fun ConversationCard(
                 IconButton(onClick = { menu = true }) { Icon(Icons.Default.MoreVert, "Conversation actions") }
                 DropdownMenu(expanded = menu, onDismissRequest = { menu = false }) {
                     DropdownMenuItem(text = { Text(if (item.pinned) "Unpin" else "Pin") }, onClick = { menu = false; onAction("pin", item) }, leadingIcon = { Icon(Icons.Default.PushPin, null) })
+                    DropdownMenuItem(text = { Text("Share as Markdown") }, onClick = { menu = false; onShare() }, leadingIcon = { Icon(Icons.Default.Share, null) })
                     DropdownMenuItem(text = { Text("Rename") }, onClick = { menu = false; renaming = true }, leadingIcon = { Icon(Icons.Default.Edit, null) })
                     DropdownMenuItem(text = { Text(if (item.archived) "Unarchive" else "Archive") }, onClick = { menu = false; onAction(if (item.archived) "unarchive" else "archive", item) }, leadingIcon = { Icon(Icons.Default.Archive, null) })
                     DropdownMenuItem(text = { Text("Delete") }, onClick = { menu = false; confirmDelete = true }, leadingIcon = { Icon(Icons.Default.Delete, null) })
