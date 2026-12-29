@@ -62,6 +62,7 @@ import com.personalai.app.agent.model.AgentProvider
 import com.personalai.app.agent.model.AgentToolCall
 import com.personalai.app.agent.runtime.ToolApproval
 import com.personalai.app.agent.workspace.WorkspaceArtifact
+import com.personalai.app.agent.terminal.TermuxCommandClient
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
@@ -152,6 +153,8 @@ class ComposeMainActivity : ComponentActivity() {
     private var terminalOutput by mutableStateOf("Nimble workspace terminal\nType help to see supported commands.\n")
     private var terminalWorkingDirectory by mutableStateOf(".")
     private var terminalBusy by mutableStateOf(false)
+    private var termuxStatus by mutableStateOf("Termux has not been checked yet.")
+    private var termuxTesting by mutableStateOf(false)
     private var hasBeenDestroyed = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -234,6 +237,10 @@ class ComposeMainActivity : ComponentActivity() {
                     onRegenerateMessage = { regenerateAssistant(it) },
                     onEditMessage = { messageId, edited -> editUserMessage(messageId, edited) },
                     onOpenProviders = { page = AppPage.Providers; drawerOpen = false; refreshProviderState() },
+                    termuxStatus = termuxStatus,
+                    termuxTesting = termuxTesting,
+                    onTestTermux = { testTermuxConnection() },
+                    onInstallTermux = { openTermuxInstallPage() },
                     onSaveSettings = { assistantName, preferredName, personality, detailed, light ->
                         preferences.shared().edit()
                             .putString("ai_name", assistantName)
@@ -466,6 +473,36 @@ class ComposeMainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    private fun testTermuxConnection() {
+        if (termuxTesting) return
+        termuxTesting = true
+        termuxStatus = "Checking Termux installation, permission, and command execution…"
+        lifecycleScope.launch {
+            try {
+                val result = withContext(Dispatchers.IO) {
+                    TermuxCommandClient(this@ComposeMainActivity).run(
+                        "printf 'NIMBLE_TERMUX_READY\\n'; printf 'python: '; command -v python || true; printf 'node: '; command -v node || true; printf 'git: '; command -v git || true"
+                    )
+                }
+                termuxStatus = buildString {
+                    append(if (result.exitCode == 0) "Connection successful." else "Connection returned exit code ${result.exitCode}.")
+                    val output = result.combinedOutput
+                    if (output.isNotBlank()) append("\n").append(output.take(1800))
+                }
+            } catch (error: Exception) {
+                termuxStatus = "Connection failed: " + (error.message ?: "Unable to connect to Termux.").take(700)
+            } finally {
+                termuxTesting = false
+            }
+        }
+    }
+
+    private fun openTermuxInstallPage() {
+        runCatching {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse("https://f-droid.org/packages/com.termux/")))
+        }.onFailure { toast("Could not open the Termux download page.") }
     }
 
     private fun createNewChat() {

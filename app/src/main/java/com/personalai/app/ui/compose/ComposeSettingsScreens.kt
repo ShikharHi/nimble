@@ -32,6 +32,8 @@ import androidx.compose.ui.window.DialogProperties
 internal fun SettingsPage(
     onSave: (String, String, String, Boolean, Boolean) -> Unit,
     onProviders: () -> Unit, onMemory: () -> Unit, lightTheme: Boolean,
+    termuxStatus: String, termuxTesting: Boolean,
+    onTestTermux: () -> Unit, onInstallTermux: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val context = androidx.compose.ui.platform.LocalContext.current
@@ -141,6 +143,38 @@ internal fun SettingsPage(
                 modifier = Modifier.padding(top = 2.dp)
             ) { Text("Remove saved Tavily key", color = MaterialTheme.colorScheme.error) }
         }
+        HorizontalDivider(Modifier.padding(vertical = 12.dp))
+        FormSection("Termux development environment")
+        Text(
+            "Optional integration for a fuller Linux command environment. Termux is installed separately; Nimble never installs packages or runs commands without your approval.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp,
+            modifier = Modifier.padding(top = 4.dp, bottom = 10.dp)
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            OutlinedButton(onClick = onInstallTermux) { Text("Install Termux") }
+            Button(onClick = onTestTermux, enabled = !termuxTesting) {
+                Text(if (termuxTesting) "Testing…" else "Test connection")
+            }
+        }
+        if (termuxStatus.isNotBlank()) {
+            Text(
+                termuxStatus,
+                color = if (termuxStatus.startsWith("Connection failed") || termuxStatus.startsWith("Termux is not"))
+                    MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                fontSize = 12.sp,
+                modifier = Modifier.padding(top = 8.dp)
+            )
+        }
+        Text(
+            "Setup: install and open Termux, then run: mkdir -p ~/.termux && echo 'allow-external-apps=true' >> ~/.termux/termux.properties. Grant Nimble the 'Run commands in Termux environment' permission in Android Settings. To add developer tools in Termux, run: pkg update && pkg install python nodejs git.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp,
+            modifier = Modifier.padding(top = 8.dp)
+        )
+        Text(
+            "This first integration step only verifies the Termux connection and installed tools. Nimble's current agent terminal remains on its restricted Android runner until shared-workspace synchronization is implemented.",
+            color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp,
+            modifier = Modifier.padding(top = 6.dp)
+        )
         HorizontalDivider(Modifier.padding(vertical = 12.dp))
         FormSection("Appearance")
         SettingSwitch("Light theme", "Use a brighter interface.", light) { light = it }

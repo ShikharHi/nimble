@@ -65,6 +65,8 @@ internal fun PersonalAiApp(
     onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
     onOpenProviders: () -> Unit,
     onSaveSettings: (String, String, String, Boolean, Boolean) -> Unit,
+    termuxStatus: String, termuxTesting: Boolean,
+    onTestTermux: () -> Unit, onInstallTermux: () -> Unit,
     onEditProvider: (ApiConfig?) -> Unit, onActivateProvider: (ApiConfig) -> Unit,
     onTestProvider: (ProviderDraft) -> Unit, onTestProviderConfig: (ApiConfig) -> Unit,
     onDeleteProvider: (ApiConfig) -> Unit,
@@ -220,7 +222,10 @@ internal fun PersonalAiApp(
                 AppPage.Settings -> SettingsPage(
                     onSave = onSaveSettings, onProviders = onOpenProviders,
                     onMemory = { onPageChange(AppPage.Memory) },
-                    lightTheme = lightTheme, modifier = Modifier.padding(padding)
+                    lightTheme = lightTheme,
+                    termuxStatus = termuxStatus, termuxTesting = termuxTesting,
+                    onTestTermux = onTestTermux, onInstallTermux = onInstallTermux,
+                    modifier = Modifier.padding(padding)
                 )
             }
         }
