@@ -55,6 +55,8 @@ Protected tool calls display an approval dialog with the requested tool and argu
 
 Nimble includes a small Android system-command runner based on Android's Toybox. It is not a general Linux shell and does not install a separate Linux distribution.
 
+An optional Termux connection diagnostic is available in Settings. It uses Termux's documented RUN_COMMAND intent to verify the external-command permission and report whether Python, Node.js, and Git are installed. The full Termux agent-terminal backend and synchronization with Nimble Artifacts are not enabled yet; the restricted Toybox runner remains the active terminal.
+
 Supported commands:
 
 - Navigation: help, pwd, cd, ls
@@ -235,7 +237,8 @@ A successful qualifying release commit on main triggers the preview-release work
 
 ## Known limitations and not-yet-implemented features
 
-- No unrestricted Linux environment, package manager, Python, Node.js, or Git CLI.
+- The active agent terminal is still the restricted Android Toybox runner. Termux connection diagnostics are available, but Termux command execution through the agent and shared workspace/artifact synchronization are not implemented yet.
+- No bundled Linux environment, package manager, Python, Node.js, or Git CLI; these require the separate Termux app and user-managed package installation.
 - Canvas is a text/Markdown/code editor and preview, not a full IDE or visual whiteboard.
 - The ReAct loop is bounded to eight model/tool steps per run; long tasks may need a follow-up prompt.
 - The model adapter uses non-streaming Chat Completions for the ReAct tool loop.
