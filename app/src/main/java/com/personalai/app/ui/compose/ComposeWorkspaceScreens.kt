@@ -76,8 +76,8 @@ internal fun ArtifactsPage(
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(14.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) {
-                Text("Artifacts", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
-                Text("Files created by Nimble stay in this agent's private workspace.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+                Text("Workspace files", fontSize = 21.sp, fontWeight = FontWeight.SemiBold)
+                Text("Browse files created by Nimble. Open a file from its chat reply to edit it in Canvas.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
             }
             IconButton(onClick = onRefresh) { Icon(Icons.Default.Refresh, "Refresh artifacts") }
             IconButton(onClick = { onNew(); preview = false }) { Icon(Icons.Default.Add, "New artifact") }
