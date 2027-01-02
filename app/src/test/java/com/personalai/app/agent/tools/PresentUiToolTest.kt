@@ -3,9 +3,13 @@ package com.personalai.app.agent.tools
 import org.json.JSONObject
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import java.io.File
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
 import java.nio.file.Files
 
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [28])
 class PresentUiToolTest {
     @Test
     fun normalizesSupportedNativeComponents() {
