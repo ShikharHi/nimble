@@ -29,6 +29,7 @@ The app is built with **Kotlin, Jetpack Compose, and Material 3**. It runs on-de
 | workspace_read | Read a UTF-8 workspace file | No |
 | workspace_write | Create or replace a workspace file | Yes |
 | workspace_mkdir | Create a workspace directory | Yes |
+| present_ui | Present a validated native interactive UI inside the current assistant reply | No |
 | memory_search | Search saved memories for the current agent | No |
 | memory_save | Save a durable fact to local agent memory | Yes |
 | device_time | Read the device's current date, time, and time zone | No |
@@ -82,8 +83,9 @@ Python, Node.js, Git, package managers, root access, and arbitrary Linux utiliti
 - Use the composer's **+** menu to create a new file, browse all workspace files, or open the terminal. The workspace browser is a secondary destination, not a permanent sidebar item.
 - Browse nested workspace files, open, edit, save, delete, and refresh files. Preview Markdown and view source code with local Prism4j syntax highlighting.
 - The artifact browser limits traversal depth and file count, and excludes the terminal's temporary directory.
+- When useful, the agent can call `present_ui` to add a small interactive view directly inside its assistant reply. Version 1 supports text, stats, bullet lists, dividers, and buttons that send a follow-up prompt or open an existing workspace file. These components are validated and rendered with native Jetpack Compose.
 
-Canvas is a contextual file editor and preview, not a collaborative or infinite whiteboard. Nimble currently renders Markdown and code in chat; it does not yet have a general model-generated interactive UI renderer.
+Canvas is a contextual file editor and preview, not a collaborative or infinite whiteboard. Generated UI is a constrained set of native components, not a general web runtime; arbitrary model-authored HTML, JavaScript, and CSS are not executed.
 
 ### Conversations
 
@@ -135,6 +137,7 @@ The application is Kotlin-native. There are no Java source files in the current 
 | Credentials | SecretStore with AES-GCM and Android Keystore |
 | Provider profiles | ProviderRepository and AppPreferences |
 | Agent files | WorkspaceManager under the app's private files directory, separated by agent ID |
+| Generated answer UI | Versioned JSON validated by present_ui and rendered with native Compose allowlisted components |
 | Terminal | AndroidTerminalRunner using Toybox through ProcessBuilder, without a shell |
 | Local embeddings | LocalEmbeddingEngine using ONNX Runtime and a downloaded MiniLM model |
 | Background memory work | MemoryManager and Android WorkManager |
@@ -238,7 +241,7 @@ A successful qualifying release commit on main triggers the preview-release work
 - The active agent terminal is still the restricted Android Toybox runner. Termux connection diagnostics are available, but Termux command execution through the agent and shared workspace/artifact synchronization are not implemented yet.
 - No bundled Linux environment, package manager, Python, Node.js, or Git CLI; these require the separate Termux app and user-managed package installation.
 - Canvas is a contextual text/Markdown/code editor and preview, not a full IDE or visual whiteboard.
-- Model-generated arbitrary interactive UI components are not implemented yet; chat currently renders Markdown/code and native Nimble controls.
+- Generated UI is currently limited to the validated native components exposed by `present_ui`; arbitrary HTML/JavaScript execution and a general-purpose web component runtime are intentionally unsupported.
 - The ReAct loop is bounded to eight model/tool steps per run; long tasks may need a follow-up prompt.
 - The model adapter uses non-streaming Chat Completions for the ReAct tool loop.
 - The app does not currently provide cloud sync, user accounts, or a hosted Nimble backend.
