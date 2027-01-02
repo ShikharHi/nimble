@@ -39,11 +39,11 @@ internal fun PersonalAiComposeTheme(lightTheme: Boolean, content: @Composable ()
         onBackground = Color(0xFF171A20), onSurface = Color(0xFF171A20),
         onSurfaceVariant = Color(0xFF616A78), outline = Color(0xFFE0E3E8)
     ) else darkColorScheme(
-        primary = Color(0xFFB9C8FF), onPrimary = Color(0xFF10141D),
-        background = Color(0xFF101216), surface = Color(0xFF171A20),
-        surfaceVariant = Color(0xFF222630), onBackground = Color(0xFFF0F2F6),
-        onSurface = Color(0xFFF0F2F6), onSurfaceVariant = Color(0xFFA5ADBA),
-        outline = Color(0xFF303640)
+        primary = Color(0xFF2F6FED), onPrimary = Color.White,
+        background = Color(0xFF000000), surface = Color(0xFF1B1B1B),
+        surfaceVariant = Color(0xFF292929), onBackground = Color(0xFFF4F4F4),
+        onSurface = Color(0xFFF4F4F4), onSurfaceVariant = Color(0xFFA6A6A6),
+        outline = Color(0xFF343434)
     )
     MaterialTheme(colorScheme = scheme, typography = Typography(), content = content)
 }
@@ -97,6 +97,7 @@ internal fun PersonalAiApp(
     onDismissSemanticSuggestion: () -> Unit, onAcceptSemanticSuggestion: () -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
+    var canvasVisible by remember { mutableStateOf(false) }
     val drawerState = rememberDrawerState(if (drawerOpen) DrawerValue.Open else DrawerValue.Closed)
     LaunchedEffect(drawerOpen) {
         if (drawerOpen && !drawerState.isOpen) drawerState.open()
@@ -169,7 +170,12 @@ internal fun PersonalAiApp(
                             val text = draft.trim()
                             if (text.isNotEmpty() && onSend(text)) draft = ""
                         },
-                        onStop = onStop
+                        onStop = onStop,
+                        onCreateArtifact = { canvasVisible = true; onNewArtifact() },
+                        onBrowseWorkspace = { onPageChange(AppPage.Artifacts) },
+                        onOpenTerminal = { onPageChange(AppPage.Terminal) },
+                        onOpenMemory = { onPageChange(AppPage.Memory) },
+                        onOpenProviders = { onPageChange(AppPage.Providers) }
                     )
                 }
             }
@@ -183,6 +189,7 @@ internal fun PersonalAiApp(
                     onSearchTargetConsumed = onSearchTargetConsumed,
                     onPrompt = { prompt -> onSend(prompt) }, onCopyMessage = onCopyMessage,
                     onRegenerateMessage = onRegenerateMessage, onEditMessage = onEditMessage,
+                    onOpenArtifact = { path -> canvasVisible = true; onOpenArtifact(path) },
                     modifier = Modifier.padding(padding)
                 )
                 AppPage.Conversations -> ConversationsPage(
@@ -252,6 +259,14 @@ internal fun PersonalAiApp(
             confirmButton = { TextButton(onClick = onAcceptSemanticSuggestion) { Text("Download model") } },
             dismissButton = { TextButton(onClick = onDismissSemanticSuggestion) { Text("Not now") } }
         )
+        if (canvasVisible) CanvasEditorDialog(
+            path = selectedArtifactPath,
+            content = selectedArtifactContent,
+            status = artifactStatus,
+            onDismiss = { canvasVisible = false },
+            onSave = onSaveArtifact,
+            onDelete = { artifactPath -> onDeleteArtifact(artifactPath); canvasVisible = false }
+        )
     }
 }
 
@@ -261,58 +276,116 @@ private fun DrawerContent(
     assistantName: String, modelSummary: String, onNewChat: () -> Unit, onOpenConversation: (String) -> Unit,
     onPageChange: (AppPage) -> Unit
 ) {
+    var moreExpanded by remember { mutableStateOf(false) }
     Column(Modifier.fillMaxSize().padding(horizontal = 14.dp)) {
-        Row(Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Surface(shape = RoundedCornerShape(13.dp), color = MaterialTheme.colorScheme.primary.copy(alpha = 0.15f)) {
-                Text("✦", Modifier.padding(horizontal = 12.dp, vertical = 7.dp), color = MaterialTheme.colorScheme.primary, fontSize = 22.sp)
+        Row(
+            Modifier.fillMaxWidth().padding(top = 22.dp, bottom = 18.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(shape = RoundedCornerShape(12.dp), color = MaterialTheme.colorScheme.surfaceVariant) {
+                Text("✦", Modifier.padding(horizontal = 12.dp, vertical = 8.dp), color = MaterialTheme.colorScheme.onSurface, fontSize = 22.sp)
             }
             Spacer(Modifier.width(12.dp))
-            Column {
-                Text(assistantName, fontWeight = FontWeight.SemiBold, fontSize = 17.sp)
-                Text("On-device conversation history", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+            Text(assistantName, fontWeight = FontWeight.SemiBold, fontSize = 20.sp)
+        }
+        Surface(
+            color = MaterialTheme.colorScheme.surfaceVariant,
+            shape = RoundedCornerShape(14.dp),
+            modifier = Modifier.fillMaxWidth().height(48.dp).clickable(onClick = onNewChat)
+        ) {
+            Row(Modifier.padding(horizontal = 14.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Default.Edit, null, modifier = Modifier.size(19.dp))
+                Spacer(Modifier.width(10.dp))
+                Text("New chat", fontSize = 15.sp, fontWeight = FontWeight.Medium)
             }
         }
-        FilledTonalButton(onClick = onNewChat, modifier = Modifier.fillMaxWidth().height(46.dp), shape = RoundedCornerShape(14.dp)) {
-            Icon(Icons.Default.Add, null, modifier = Modifier.size(18.dp))
-            Spacer(Modifier.width(8.dp))
-            Text("New chat", fontWeight = FontWeight.SemiBold)
+        Spacer(Modifier.height(8.dp))
+        DrawerItem("Search chats", Icons.Default.Search, page == AppPage.Conversations) {
+            onPageChange(AppPage.Conversations)
         }
-        Spacer(Modifier.height(12.dp))
-        DrawerItem("Search chats", Icons.Default.Search, page == AppPage.Conversations) { onPageChange(AppPage.Conversations) }
-        DrawerItem("Memory", Icons.Default.Memory, page == AppPage.Memory) { onPageChange(AppPage.Memory) }
-        DrawerItem("Artifacts & Canvas", Icons.Default.FolderOpen, page == AppPage.Artifacts) { onPageChange(AppPage.Artifacts) }
-        DrawerItem("Terminal", Icons.Default.Terminal, page == AppPage.Terminal) { onPageChange(AppPage.Terminal) }
-        DrawerItem("Model providers", Icons.Default.Tune, page == AppPage.Providers) { onPageChange(AppPage.Providers) }
-        DrawerItem("Settings", Icons.Default.Settings, page == AppPage.Settings) { onPageChange(AppPage.Settings) }
-        HorizontalDivider(Modifier.padding(vertical = 12.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
-        Text("RECENT", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp, modifier = Modifier.padding(start = 12.dp, bottom = 8.dp))
-        val recent = chats.filter { !it.archived }.take(12)
-        if (recent.isEmpty()) {
-            Text("Your conversations will appear here.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp, modifier = Modifier.padding(horizontal = 12.dp, vertical = 12.dp))
-        } else {
-            LazyColumn(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        HorizontalDivider(Modifier.padding(vertical = 14.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        Text(
+            "Recent",
+            color = MaterialTheme.colorScheme.onSurface,
+            fontSize = 14.sp,
+            fontWeight = FontWeight.SemiBold,
+            modifier = Modifier.padding(start = 8.dp, bottom = 8.dp)
+        )
+        val recent = chats.filter { !it.archived }.take(30)
+        LazyColumn(
+            Modifier.weight(1f).fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            if (recent.isEmpty()) {
+                item {
+                    Text(
+                        "Your conversations will appear here.",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 13.sp,
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 12.dp)
+                    )
+                }
+            } else {
                 items(recent, key = { it.id }) { chat ->
                     NavigationDrawerItem(
-                        label = { Text(chat.title.ifBlank { "New conversation" }, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 13.sp) },
+                        label = {
+                            Text(
+                                chat.title.ifBlank { "New conversation" },
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                fontSize = 14.sp
+                            )
+                        },
                         selected = chat.id == conversationId,
                         onClick = { onOpenConversation(chat.id) },
-                        icon = { Icon(Icons.Default.ChatBubbleOutline, null, modifier = Modifier.size(17.dp)) },
-                        shape = RoundedCornerShape(12.dp),
+                        shape = RoundedCornerShape(10.dp),
                         modifier = Modifier.heightIn(min = 42.dp)
                     )
                 }
             }
         }
+        HorizontalDivider(Modifier.padding(top = 10.dp, bottom = 6.dp), color = MaterialTheme.colorScheme.outline.copy(alpha = 0.55f))
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Box {
+                TextButton(onClick = { moreExpanded = true }) {
+                    Icon(Icons.Default.GridView, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("More", fontSize = 14.sp)
+                }
+                DropdownMenu(expanded = moreExpanded, onDismissRequest = { moreExpanded = false }) {
+                    DropdownMenuItem(
+                        text = { Text("Memory") },
+                        leadingIcon = { Icon(Icons.Default.Memory, null) },
+                        onClick = { moreExpanded = false; onPageChange(AppPage.Memory) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Model providers") },
+                        leadingIcon = { Icon(Icons.Default.Tune, null) },
+                        onClick = { moreExpanded = false; onPageChange(AppPage.Providers) }
+                    )
+                    DropdownMenuItem(
+                        text = { Text("Settings") },
+                        leadingIcon = { Icon(Icons.Default.Settings, null) },
+                        onClick = { moreExpanded = false; onPageChange(AppPage.Settings) }
+                    )
+                }
+            }
+            Spacer(Modifier.weight(1f))
+            Column(horizontalAlignment = Alignment.End) {
+                Text("Nimble", fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                Text("On-device AI", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            }
+        }
         Surface(
-            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f),
-            shape = RoundedCornerShape(14.dp),
-            modifier = Modifier.fillMaxWidth().padding(top = 10.dp, bottom = 16.dp)
+            color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f),
+            shape = RoundedCornerShape(12.dp),
+            modifier = Modifier.fillMaxWidth().padding(bottom = 14.dp)
         ) {
-            Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(8.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
-                Spacer(Modifier.width(10.dp))
+            Row(Modifier.padding(horizontal = 12.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                Box(Modifier.size(7.dp).clip(CircleShape).background(MaterialTheme.colorScheme.primary))
+                Spacer(Modifier.width(9.dp))
                 Column {
-                    Text("Active model", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("Active model", fontSize = 10.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     Text(modelSummary, fontSize = 12.sp, fontWeight = FontWeight.Medium, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 }
             }
@@ -337,7 +410,7 @@ internal fun ChatPage(
     onPrompt: (String) -> Unit, onCopyMessage: (String) -> Unit,
     onRegenerateMessage: (Long) -> Unit, onEditMessage: (Long, String) -> Unit,
     scrollTargetMessageId: Long, onSearchTargetConsumed: () -> Unit,
-    modifier: Modifier = Modifier
+    modifier: Modifier = Modifier, onOpenArtifact: (String) -> Unit = {}
 ) {
     val listState = androidx.compose.foundation.lazy.rememberLazyListState()
     var skipNextAutoScroll by remember { mutableStateOf(false) }
@@ -403,7 +476,7 @@ internal fun ChatPage(
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             items(messages, key = { it.id }) { message ->
-                MessageRow(message, assistantName, onCopyMessage, onRegenerateMessage, onEditMessage)
+                MessageRow(message, assistantName, onCopyMessage, onRegenerateMessage, onEditMessage, onOpenArtifact)
             }
             if (isStreaming) {
                 item(key = "streaming-assistant") {
@@ -445,7 +518,8 @@ private fun MessageRow(
     assistantName: String,
     onCopy: (String) -> Unit,
     onRegenerate: (Long) -> Unit,
-    onEdit: (Long, String) -> Unit
+    onEdit: (Long, String) -> Unit,
+    onOpenArtifact: (String) -> Unit
 ) {
     if (message.role == "user") {
         var menuOpen by remember { mutableStateOf(false) }
@@ -496,6 +570,14 @@ private fun MessageRow(
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             Text(assistantName, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             MarkdownContent(message.content)
+            if (message.artifactPaths.isNotEmpty()) {
+                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Created files", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
+                    message.artifactPaths.distinct().forEach { artifactPath ->
+                        ArtifactAttachment(artifactPath, onOpenArtifact)
+                    }
+                }
+            }
             Row(verticalAlignment = Alignment.CenterVertically) {
                 TextButton(onClick = { onCopy(message.content) }, contentPadding = PaddingValues(horizontal = 8.dp, vertical = 3.dp)) {
                     Text("Copy", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -511,16 +593,22 @@ private fun MessageRow(
 @Composable
 private fun ChatComposer(
     value: String, onValueChange: (String) -> Unit, assistantName: String,
-    busy: Boolean, onSend: () -> Unit, onStop: () -> Unit
+    busy: Boolean, onSend: () -> Unit, onStop: () -> Unit,
+    onCreateArtifact: () -> Unit, onBrowseWorkspace: () -> Unit,
+    onOpenTerminal: () -> Unit, onOpenMemory: () -> Unit, onOpenProviders: () -> Unit
 ) {
-    Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 2.dp) {
-        Column(Modifier.fillMaxWidth().imePadding().navigationBarsPadding().padding(horizontal = 12.dp, vertical = 8.dp)) {
+    var toolsExpanded by remember { mutableStateOf(false) }
+    Surface(color = MaterialTheme.colorScheme.background, tonalElevation = 0.dp) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().navigationBarsPadding()
+                .padding(horizontal = 14.dp, vertical = 8.dp)
+        ) {
             Surface(
                 color = MaterialTheme.colorScheme.surface,
-                shape = RoundedCornerShape(25.dp),
+                shape = RoundedCornerShape(27.dp),
                 border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.75f))
             ) {
-                Column(Modifier.padding(horizontal = 10.dp, vertical = 7.dp)) {
+                Column(Modifier.padding(horizontal = 8.dp, vertical = 6.dp)) {
                     TextField(
                         value = value, onValueChange = onValueChange,
                         placeholder = { Text("Message $assistantName…", color = MaterialTheme.colorScheme.onSurfaceVariant) },
@@ -533,28 +621,215 @@ private fun ChatComposer(
                             cursorColor = MaterialTheme.colorScheme.primary
                         )
                     )
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                        Text("History saved locally", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 2.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box {
+                            IconButton(onClick = { toolsExpanded = true }, modifier = Modifier.size(42.dp)) {
+                                Icon(Icons.Default.Add, "More actions", modifier = Modifier.size(25.dp))
+                            }
+                            DropdownMenu(expanded = toolsExpanded, onDismissRequest = { toolsExpanded = false }) {
+                                DropdownMenuItem(
+                                    text = { Text("Create a file") },
+                                    leadingIcon = { Icon(Icons.Default.Description, null) },
+                                    onClick = { toolsExpanded = false; onCreateArtifact() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Browse workspace") },
+                                    leadingIcon = { Icon(Icons.Default.FolderOpen, null) },
+                                    onClick = { toolsExpanded = false; onBrowseWorkspace() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Open terminal") },
+                                    leadingIcon = { Icon(Icons.Default.Terminal, null) },
+                                    onClick = { toolsExpanded = false; onOpenTerminal() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Memory") },
+                                    leadingIcon = { Icon(Icons.Default.Memory, null) },
+                                    onClick = { toolsExpanded = false; onOpenMemory() }
+                                )
+                                DropdownMenuItem(
+                                    text = { Text("Model providers") },
+                                    leadingIcon = { Icon(Icons.Default.Tune, null) },
+                                    onClick = { toolsExpanded = false; onOpenProviders() }
+                                )
+                            }
+                        }
                         Spacer(Modifier.weight(1f))
                         if (busy) {
-                            FilledIconButton(onClick = onStop, modifier = Modifier.size(40.dp)) {
+                            FilledIconButton(onClick = onStop, modifier = Modifier.size(42.dp)) {
                                 Icon(Icons.Default.Stop, "Stop generation")
                             }
                         } else {
                             FilledIconButton(
                                 onClick = onSend, enabled = value.isNotBlank(),
-                                modifier = Modifier.size(40.dp)
-                            ) { Icon(Icons.Default.Send, "Send message") }
+                                modifier = Modifier.size(42.dp)
+                            ) { Icon(Icons.Default.ArrowUpward, "Send message") }
                         }
                     }
                 }
             }
-            Text("AI can make mistakes. Check important information.", Modifier.fillMaxWidth().padding(top = 5.dp), color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f), fontSize = 10.sp)
         }
     }
 }
 
+@Composable
+private fun ArtifactAttachment(path: String, onOpen: (String) -> Unit) {
+    val name = path.substringAfterLast('/').ifBlank { path }
+    val extension = name.substringAfterLast('.', "").lowercase()
+    val isCode = extension in setOf("kt", "kts", "java", "js", "mjs", "ts", "tsx", "jsx", "py", "json", "html", "css", "xml", "sql", "sh", "yaml", "yml")
+    Surface(
+        color = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(16.dp),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)),
+        modifier = Modifier.fillMaxWidth().clickable { onOpen(path) }
+    ) {
+        Row(
+            Modifier.padding(horizontal = 13.dp, vertical = 12.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Surface(color = MaterialTheme.colorScheme.surfaceVariant, shape = RoundedCornerShape(11.dp)) {
+                Icon(
+                    if (isCode) Icons.Default.Code else Icons.Default.Description,
+                    null, modifier = Modifier.padding(9.dp).size(21.dp),
+                    tint = MaterialTheme.colorScheme.onSurface
+                )
+            }
+            Spacer(Modifier.width(11.dp))
+            Column(Modifier.weight(1f)) {
+                Text(name, fontSize = 14.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(path, fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Spacer(Modifier.height(3.dp))
+                Text("Open in Canvas", fontSize = 11.sp, color = MaterialTheme.colorScheme.primary, fontWeight = FontWeight.Medium)
+            }
+            Icon(Icons.Default.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
+}
 
+@Composable
+private fun CanvasEditorDialog(
+    path: String, content: String, status: String,
+    onDismiss: () -> Unit, onSave: (String, String) -> Unit, onDelete: (String) -> Unit
+) {
+    var draftPath by remember(path) { mutableStateOf(path) }
+    var draftContent by remember(path, content) { mutableStateOf(content) }
+    var preview by remember(path) { mutableStateOf(false) }
+    var confirmDelete by remember { mutableStateOf(false) }
+    val extension = draftPath.substringAfterLast('.', "").lowercase()
+    val markdown = extension in setOf("md", "markdown")
+    val code = extension in setOf("kt", "kts", "java", "js", "mjs", "ts", "tsx", "jsx", "py", "json", "html", "css", "xml", "sql", "sh", "yaml", "yml")
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false)
+    ) {
+        Surface(
+            modifier = Modifier.fillMaxWidth().fillMaxHeight().padding(7.dp),
+            shape = RoundedCornerShape(22.dp),
+            color = MaterialTheme.colorScheme.surface,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f))
+        ) {
+            Column(Modifier.fillMaxSize().padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Canvas", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+                        Text("Edit and preview your file", fontSize = 11.sp, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    IconButton(onClick = onDismiss) { Icon(Icons.Default.Close, "Close canvas") }
+                }
+                OutlinedTextField(
+                    value = draftPath,
+                    onValueChange = { draftPath = it },
+                    label = { Text("File name or path") },
+                    placeholder = { Text("notes/plan.md") },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    FilterChip(
+                        selected = !preview,
+                        onClick = { preview = false },
+                        label = { Text("Edit") },
+                        leadingIcon = { Icon(Icons.Default.Code, null, modifier = Modifier.size(16.dp)) }
+                    )
+                    Spacer(Modifier.width(7.dp))
+                    FilterChip(
+                        selected = preview,
+                        onClick = { preview = true },
+                        enabled = draftPath.isNotBlank(),
+                        label = { Text("Preview") },
+                        leadingIcon = { Icon(Icons.Default.Visibility, null, modifier = Modifier.size(16.dp)) }
+                    )
+                    Spacer(Modifier.weight(1f))
+                    if (path.isNotBlank()) {
+                        IconButton(onClick = { confirmDelete = true }) {
+                            Icon(Icons.Default.Delete, "Delete file", tint = MaterialTheme.colorScheme.error)
+                        }
+                    }
+                    FilledIconButton(
+                        onClick = { onSave(draftPath.trim(), draftContent) },
+                        enabled = draftPath.isNotBlank() && !preview
+                    ) { Icon(Icons.Default.Save, "Save file") }
+                }
+                Spacer(Modifier.height(8.dp))
+                if (preview) {
+                    Surface(
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        color = MaterialTheme.colorScheme.background,
+                        shape = RoundedCornerShape(13.dp)
+                    ) {
+                        if (markdown) {
+                            Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp)) {
+                                MarkdownContent(draftContent)
+                            }
+                        } else {
+                            SelectionContainer {
+                                Text(
+                                    draftContent.ifBlank { "This file is empty." },
+                                    Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(12.dp),
+                                    fontSize = 12.sp,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                } else {
+                    OutlinedTextField(
+                        value = draftContent,
+                        onValueChange = { draftContent = it },
+                        modifier = Modifier.fillMaxWidth().weight(1f),
+                        placeholder = { Text("Write or edit your file…") },
+                        minLines = 8,
+                        maxLines = 40,
+                        textStyle = androidx.compose.ui.text.TextStyle(
+                            fontSize = 13.sp,
+                            fontFamily = if (code) androidx.compose.ui.text.font.FontFamily.Monospace else androidx.compose.ui.text.font.FontFamily.Default
+                        )
+                    )
+                }
+                if (status.isNotBlank()) {
+                    Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, modifier = Modifier.padding(top = 8.dp))
+                }
+            }
+        }
+    }
+    if (confirmDelete) {
+        AlertDialog(
+            onDismissRequest = { confirmDelete = false },
+            title = { Text("Delete this file?") },
+            text = { Text("Delete $path from Nimble's private workspace? This cannot be undone.") },
+            confirmButton = {
+                TextButton(onClick = { confirmDelete = false; onDelete(path) }) {
+                    Text("Delete", color = MaterialTheme.colorScheme.error)
+                }
+            },
+            dismissButton = { TextButton(onClick = { confirmDelete = false }) { Text("Cancel") } }
+        )
+    }
+}
 
 @Composable
 internal fun MarkdownContent(markdownText: String, modifier: Modifier = Modifier) {
