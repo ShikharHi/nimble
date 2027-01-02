@@ -100,6 +100,38 @@ class ComposeFrontendTest {
     }
 
     @Test
+    fun assistantReplyRendersInteractiveUiAndHandlesButtonAction() {
+        var sentPrompt = ""
+        val spec = """{"version":1,"title":"Quick action","components":[{"type":"text","text":"Choose what to do next.","style":"body"},{"type":"button","label":"Explain further","action":"send_prompt","prompt":"Explain the result in more detail."}]}"""
+        composeRule.setContent {
+            PersonalAiComposeTheme(lightTheme = false) {
+                ChatPage(
+                    messages = listOf(
+                        UiMessage(8L, "assistant", "Here is the result.", emptyList(), spec)
+                    ),
+                    isStreaming = false,
+                    streamText = "",
+                    isPreparing = false,
+                    statusText = "",
+                    inlineError = "",
+                    onPrompt = { sentPrompt = it },
+                    onCopyMessage = {},
+                    onRegenerateMessage = {},
+                    onEditMessage = { _, _ -> },
+                    scrollTargetMessageId = -1L,
+                    onSearchTargetConsumed = {},
+                    onOpenArtifact = {}
+                )
+            }
+        }
+
+        composeRule.onNodeWithText("Explain further").assertIsDisplayed().performClick()
+        composeRule.runOnIdle {
+            assertEquals("Explain the result in more detail.", sentPrompt)
+        }
+    }
+
+    @Test
     fun providerScreenShowsEmptyState() {
         composeRule.setContent {
             PersonalAiComposeTheme(lightTheme = false) {
