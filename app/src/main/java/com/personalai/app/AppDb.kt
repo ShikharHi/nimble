@@ -20,7 +20,7 @@ import com.personalai.app.agent.storage.AgentMemoryRepository
  * Kotlin-owned local persistence. The database name is preserved and schema upgrades are additive
  * so conversations, providers, memories, and their optional vectors survive app upgrades.
  */
-class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "personal_ai.db", null, 5), AgentMemoryRepository {
+class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "personal_ai.db", null, 6), AgentMemoryRepository {
     class Conversation {
         @JvmField var id: String = ""
         @JvmField var title: String = ""
@@ -53,7 +53,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
 
     override fun onCreate(db: SQLiteDatabase) {
         db.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB)")
-        db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, artifact_paths TEXT NOT NULL DEFAULT '[]')")
+        db.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL, artifact_paths TEXT NOT NULL DEFAULT '[]', inline_ui_spec TEXT NOT NULL DEFAULT '')")
         db.execSQL("CREATE INDEX messages_conversation_idx ON messages(conversation_id, id)")
         db.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL, embedding BLOB, agent_id TEXT NOT NULL DEFAULT 'default')")
         db.execSQL("CREATE INDEX memories_category_idx ON memories(category)")
@@ -66,6 +66,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         if (oldVersion < 3) db.execSQL("ALTER TABLE conversations ADD COLUMN embedding BLOB")
         if (oldVersion < 4) db.execSQL("ALTER TABLE memories ADD COLUMN agent_id TEXT NOT NULL DEFAULT 'default'")
         if (oldVersion < 5) db.execSQL("ALTER TABLE messages ADD COLUMN artifact_paths TEXT NOT NULL DEFAULT '[]'")
+        if (oldVersion < 6) db.execSQL("ALTER TABLE messages ADD COLUMN inline_ui_spec TEXT NOT NULL DEFAULT ''")
     }
 
     fun createConversation(): String {
@@ -92,21 +93,22 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         return rows
     }
 
-    fun addMessage(conversationId: String, role: String, content: String, artifactPaths: List<String> = emptyList()): Long {
+    fun addMessage(conversationId: String, role: String, content: String, artifactPaths: List<String> = emptyList(), inlineUiSpec: String = ""): Long {
         val db = writableDatabase
         db.beginTransaction()
         try {
-            val id = insertMessageAndUpdateConversation(db, conversationId, role, content, artifactPaths)
+            val id = insertMessageAndUpdateConversation(db, conversationId, role, content, artifactPaths, inlineUiSpec)
             db.setTransactionSuccessful()
             return id
         } finally { db.endTransaction() }
     }
 
-    private fun insertMessageAndUpdateConversation(db: SQLiteDatabase, conversationId: String, role: String, content: String, artifactPaths: List<String> = emptyList()): Long {
+    private fun insertMessageAndUpdateConversation(db: SQLiteDatabase, conversationId: String, role: String, content: String, artifactPaths: List<String> = emptyList(), inlineUiSpec: String = ""): Long {
         val now = System.currentTimeMillis()
         val id = db.insertOrThrow("messages", null, ContentValues().apply {
             put("conversation_id", conversationId); put("role", role); put("content", content); put("created_at", now)
             put("artifact_paths", JSONArray(artifactPaths).toString())
+            put("inline_ui_spec", inlineUiSpec.take(16_000))
         })
         db.execSQL("UPDATE conversations SET updated_at=? WHERE id=?", arrayOf(now, conversationId))
         if (role == "user") {
@@ -130,11 +132,11 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
     fun messages(conversationId: String, limit: Int): List<ChatMessage> {
         val rows = mutableListOf<ChatMessage>()
         readableDatabase.rawQuery(
-            "SELECT id,role,content,created_at,artifact_paths FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
+            "SELECT id,role,content,created_at,artifact_paths,inline_ui_spec FROM messages WHERE conversation_id=? ORDER BY id DESC LIMIT ?",
             arrayOf(conversationId, limit.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) rows.add(0, ChatMessage(cursor.getString(1), cursor.getString(2)).apply {
-                id = cursor.getLong(0); createdAt = cursor.getLong(3); artifactPaths = decodeArtifactPaths(cursor.getString(4))
+                id = cursor.getLong(0); createdAt = cursor.getLong(3); artifactPaths = decodeArtifactPaths(cursor.getString(4)); inlineUiSpec = cursor.getString(5)
             })
         }
         return rows
@@ -150,7 +152,7 @@ class AppDb(context: Context) : SQLiteOpenHelper(context.applicationContext, "pe
         val offset = (count - before.coerceAtLeast(0) - 1).coerceAtLeast(0)
         val rows = mutableListOf<ChatMessage>()
         readableDatabase.rawQuery(
-            "SELECT id,role,content,created_at,artifact_paths FROM messages WHERE conversation_id=? ORDER BY id ASC LIMIT ? OFFSET ?",
+            "SELECT id,role,content,created_at,artifact_paths,inline_ui_spec FROM messages WHERE conversation_id=? ORDER BY id ASC LIMIT ? OFFSET ?",
             arrayOf(conversationId, limit.toString(), offset.toString())
         ).use { cursor ->
             while (cursor.moveToNext()) rows += ChatMessage(cursor.getString(1), cursor.getString(2)).apply {
