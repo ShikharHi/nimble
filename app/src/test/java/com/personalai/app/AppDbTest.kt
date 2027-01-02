@@ -25,11 +25,13 @@ class AppDbTest {
     }
     @Test fun assistantArtifactPathsPersistWithTheirMessage() {
         val id = db.createConversation()
-        val messageId = db.addMessage(id, "assistant", "I created the files.", listOf("docs/plan.md", "src/Main.kt"))
+        val uiSpec = """{"version":1,"title":"Quick action","components":[{"type":"text","text":"Ready","style":"body"}]}"""
+        val messageId = db.addMessage(id, "assistant", "I created the files.", listOf("docs/plan.md", "src/Main.kt"), uiSpec)
 
         val loaded = db.messages(id, 20).single()
         assertEquals(messageId, loaded.id)
         assertEquals(listOf("docs/plan.md", "src/Main.kt"), loaded.artifactPaths)
+        assertEquals(uiSpec, loaded.inlineUiSpec)
         assertEquals(listOf("docs/plan.md", "src/Main.kt"), db.messagesAroundMessage(id, messageId, 0, 0).single().artifactPaths)
     }
     @Test fun replaceLastMessageReplacesOnlyThePreviousTurn() {
