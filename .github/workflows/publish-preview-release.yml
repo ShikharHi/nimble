@@ -14,7 +14,7 @@ jobs:
     if: >-
       ${{ github.event.workflow_run.conclusion == 'success' &&
           github.event.workflow_run.head_branch == 'main' &&
-          startsWith(github.event.workflow_run.head_commit.message, 'release: add workspace terminal and artifact canvas') }}
+          startsWith(github.event.workflow_run.head_commit.message, 'release: Nimble v0.2.0-preview.4') }}
     runs-on: ubuntu-latest
     steps:
       - name: Download APKs from the successful test run
@@ -52,19 +52,34 @@ jobs:
           test -s release-assets/Nimble-Android-arm64-v8a-debug.apk
           test -s release-assets/Nimble-Android-armeabi-v7a-debug.apk
 
+      - name: Generate APK checksums
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd release-assets
+          sha256sum Nimble-Android-arm64-v8a-debug.apk Nimble-Android-armeabi-v7a-debug.apk > SHA256SUMS.txt
+          test -s SHA256SUMS.txt
+
       - name: Publish GitHub Release
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v0.2.0-preview.3
+          tag_name: v0.2.0-preview.4
           target_commitish: ${{ github.event.workflow_run.head_sha }}
-          name: Nimble v0.2.0 Preview 3
+          name: Nimble Android v0.2.0 Preview 4 — ChatGPT-style chat
           prerelease: true
           make_latest: false
           fail_on_unmatched_files: true
           body: |
-            ## Nimble — Preview 3
+            ## Nimble Android — Preview 4
 
-            Adds an approval-gated, workspace-confined Android terminal tool for the Kotlin ReAct agent, plus an Artifacts & Canvas screen to browse, edit, save, and preview agent-created UTF-8 files. The UI terminal is available from navigation; agent terminal commands require per-command approval. Pipes, shell scripts, root, package installation, and paths outside the private workspace are disabled. Existing Tavily web search remains available.
+            This preview brings the ChatGPT-style mobile chat redesign to Nimble.
+
+            ### What's new
+            - Chat-first navigation with recent conversations and a compact More menu.
+            - Redesigned chat header, message bubbles, and fixed composer.
+            - Assistant-created workspace files appear as persistent inline chat attachments and open in Canvas for editing and preview.
+            - A validated `present_ui` tool lets the agent render limited interactive native UI inside assistant replies (text, statistics, bullet lists, dividers, and safe action buttons).
+            - Workspace browsing and Terminal are contextual composer actions rather than permanent sidebar destinations.
 
             ### Downloads
             - **ARM64**: for most modern Android phones.
@@ -74,6 +89,8 @@ jobs:
             - These are installable **debug builds**, not production/Play Store-signed APKs.
             - The optional local embedding model is downloaded by the app after user consent; it is not bundled in the APK.
             - Android 7.0 (API 24) or newer is required.
+            - SHA-256 checksums are included in `SHA256SUMS.txt`.
           files: |
             release-assets/Nimble-Android-arm64-v8a-debug.apk
             release-assets/Nimble-Android-armeabi-v7a-debug.apk
+            release-assets/SHA256SUMS.txt
