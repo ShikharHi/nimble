@@ -149,7 +149,10 @@ internal fun PersonalAiApp(
                     },
                     actions = {
                         if (page == AppPage.Chat) {
-                            IconButton(onClick = onNewChat) { Icon(Icons.Default.Add, "New chat") }
+                            IconButton(onClick = {
+                                chats.firstOrNull { it.id == conversationId }?.let(onShareConversation)
+                            }) { Icon(Icons.Default.Share, "Share conversation") }
+                            IconButton(onClick = onNewChat) { Icon(Icons.Default.Edit, "New chat") }
                         }
                     },
                     colors = TopAppBarDefaults.topAppBarColors(
@@ -535,7 +538,7 @@ private fun MessageRow(
                 }
             }
             Surface(
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.primary.copy(alpha = 0.24f),
                 shape = RoundedCornerShape(topStart = 20.dp, topEnd = 20.dp, bottomStart = 20.dp, bottomEnd = 6.dp),
                 modifier = Modifier.widthIn(max = 330.dp)
             ) {
