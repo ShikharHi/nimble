@@ -196,6 +196,7 @@ class ComposeMainActivity : ComponentActivity() {
                 PersonalAiApp(
                     page = page,
                     title = pageTitle(),
+                    conversationTitle = conversationTitle,
                     modelSummary = activeProviderSummary(),
                     chats = chats,
                     providers = providerConfigs,
