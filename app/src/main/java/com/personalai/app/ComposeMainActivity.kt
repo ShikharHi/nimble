@@ -331,7 +331,7 @@ class ComposeMainActivity : ComponentActivity() {
         AppPage.Conversations -> "Your conversations"
         AppPage.Memory -> "Memory"
         AppPage.Providers -> "Model providers"
-        AppPage.Artifacts -> "Artifacts & Canvas"
+        AppPage.Artifacts -> "Workspace files"
         AppPage.Terminal -> "Terminal"
         AppPage.Settings -> "Settings"
     }
