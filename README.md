@@ -1,6 +1,6 @@
 # Nimble
 
-**Nimble is a personal AI agent for Android.** It combines an OpenAI-compatible chat interface with a Kotlin ReAct agent, local conversation and memory storage, Android device actions, web search, a restricted workspace terminal, and an Artifacts & Canvas editor.
+**Nimble is a personal AI agent for Android.** It combines an OpenAI-compatible chat interface with a Kotlin ReAct agent, local conversation and memory storage, Android device actions, web search, a restricted workspace terminal, and in-chat file attachments with a Canvas editor.
 
 The app is built with **Kotlin, Jetpack Compose, and Material 3**. It runs on-device for its UI, local storage, memory retrieval, file workspace, and tool execution. A model provider is configured by the user for AI inference; Tavily is optional and used only when the user configures a Tavily key.
 
@@ -29,6 +29,7 @@ The app is built with **Kotlin, Jetpack Compose, and Material 3**. It runs on-de
 | workspace_read | Read a UTF-8 workspace file | No |
 | workspace_write | Create or replace a workspace file | Yes |
 | workspace_mkdir | Create a workspace directory | Yes |
+| present_ui | Present a validated native interactive UI inside the current assistant reply | No |
 | memory_search | Search saved memories for the current agent | No |
 | memory_save | Save a durable fact to local agent memory | Yes |
 | device_time | Read the device's current date, time, and time zone | No |
@@ -75,15 +76,16 @@ Safety boundaries:
 
 Python, Node.js, Git, package managers, root access, and arbitrary Linux utilities are not included or guaranteed.
 
-### Artifacts & Canvas
+### In-chat files and Canvas
 
-- Files created by the agent in its private workspace appear in **Artifacts & Canvas**.
-- Browse nested workspace files, create a new text artifact, open, edit, save, delete, and refresh files.
-- Preview Markdown and view source code with local Prism4j syntax highlighting.
+- When the agent creates or updates a deliverable with `workspace_write`, the file path is attached to that assistant reply. The attachment is persisted with the message, so it remains available when the conversation is reopened.
+- Tap a file attachment in the chat to open it in Canvas. Canvas provides an edit view and a preview view; save and delete actions operate on the agent's private workspace.
+- Use the composer's **+** menu to create a new file, browse all workspace files, or open the terminal. The workspace browser is a secondary destination, not a permanent sidebar item.
+- Browse nested workspace files, open, edit, save, delete, and refresh files. Preview Markdown and view source code with local Prism4j syntax highlighting.
 - The artifact browser limits traversal depth and file count, and excludes the terminal's temporary directory.
-- Agent-created deliverables should be saved in the workspace so they can be opened from this screen.
+- When useful, the agent can call `present_ui` to add a small interactive view directly inside its assistant reply. Version 1 supports text, stats, bullet lists, dividers, and buttons that send a follow-up prompt or open an existing workspace file. These components are validated and rendered with native Jetpack Compose.
 
-The current Canvas is a workspace file editor and preview, not a collaborative or infinite whiteboard.
+Canvas is a contextual file editor and preview, not a collaborative or infinite whiteboard. Generated UI is a constrained set of native components, not a general web runtime; arbitrary model-authored HTML, JavaScript, and CSS are not executed.
 
 ### Conversations
 
@@ -110,15 +112,13 @@ The current Canvas is a workspace file editor and preview, not a collaborative o
 
 ## Screens
 
-The main navigation contains:
+The primary navigation is chat-first:
 
-- **Chat** — agent conversation and tool activity.
-- **Conversations** — conversation history and global message search.
-- **Memory** — saved facts, retrieval settings, and optional local embedding model.
-- **Providers** — configure, test, select, and remove model-provider profiles.
-- **Artifacts & Canvas** — workspace files and editor/preview.
-- **Terminal** — run supported commands in the current agent workspace.
-- **Settings** — personalization, web search credentials, and appearance.
+- **Chat** — the main workspace for conversations, tool activity, generated answers, and file attachments.
+- **Search chats** — conversation history and global message search.
+- **Recent** — the latest conversations.
+- **More** — Memory, model providers, and Settings.
+- The composer's **+** menu provides Create a file, Browse workspace, Terminal, Memory, and Model providers. Canvas opens from a file attachment in the conversation.
 
 ## Architecture
 
@@ -126,7 +126,7 @@ The application is Kotlin-native. There are no Java source files in the current 
 
 | Area | Implementation |
 | --- | --- |
-| Android UI | Jetpack Compose, Material 3, Navigation Drawer |
+| Android UI | Jetpack Compose, Material 3, chat-first modal drawer, contextual composer menu, in-chat Canvas dialog |
 | App entry point | ComposeMainActivity |
 | Chat orchestration | Chat UI delegates requests to AgentBackend and AgentRuntime |
 | Agent loop | Custom Kotlin ReAct loop in AgentRuntime; maximum eight model/tool iterations |
@@ -137,6 +137,7 @@ The application is Kotlin-native. There are no Java source files in the current 
 | Credentials | SecretStore with AES-GCM and Android Keystore |
 | Provider profiles | ProviderRepository and AppPreferences |
 | Agent files | WorkspaceManager under the app's private files directory, separated by agent ID |
+| Generated answer UI | Versioned JSON validated by present_ui and rendered with native Compose allowlisted components |
 | Terminal | AndroidTerminalRunner using Toybox through ProcessBuilder, without a shell |
 | Local embeddings | LocalEmbeddingEngine using ONNX Runtime and a downloaded MiniLM model |
 | Background memory work | MemoryManager and Android WorkManager |
@@ -145,7 +146,7 @@ The application is Kotlin-native. There are no Java source files in the current 
 ### Main source locations
 
 - app/src/main/java/com/personalai/app/ComposeMainActivity.kt — application lifecycle, navigation state, and screen wiring.
-- app/src/main/java/com/personalai/app/ui/compose/ — Compose app shell, chat, conversations, providers, memory, settings, Artifacts, and Terminal screens.
+- app/src/main/java/com/personalai/app/ui/compose/ — Compose app shell, chat, inline file attachments and Canvas, conversations, providers, memory, settings, workspace browser, and Terminal screens.
 - app/src/main/java/com/personalai/app/agent/AgentBackend.kt — agent composition root and built-in tool registration.
 - app/src/main/java/com/personalai/app/agent/runtime/AgentRuntime.kt — ReAct loop, context assembly, approval flow, and task events.
 - app/src/main/java/com/personalai/app/agent/runtime/OpenAiCompatibleAgentModel.kt — OpenAI-compatible tool-calling model adapter.
@@ -239,7 +240,8 @@ A successful qualifying release commit on main triggers the preview-release work
 
 - The active agent terminal is still the restricted Android Toybox runner. Termux connection diagnostics are available, but Termux command execution through the agent and shared workspace/artifact synchronization are not implemented yet.
 - No bundled Linux environment, package manager, Python, Node.js, or Git CLI; these require the separate Termux app and user-managed package installation.
-- Canvas is a text/Markdown/code editor and preview, not a full IDE or visual whiteboard.
+- Canvas is a contextual text/Markdown/code editor and preview, not a full IDE or visual whiteboard.
+- Generated UI is currently limited to the validated native components exposed by `present_ui`; arbitrary HTML/JavaScript execution and a general-purpose web component runtime are intentionally unsupported.
 - The ReAct loop is bounded to eight model/tool steps per run; long tasks may need a follow-up prompt.
 - The model adapter uses non-streaming Chat Completions for the ReAct tool loop.
 - The app does not currently provide cloud sync, user accounts, or a hosted Nimble backend.

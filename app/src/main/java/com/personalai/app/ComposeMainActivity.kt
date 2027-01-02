@@ -83,7 +83,7 @@ import org.json.JSONArray
 import org.json.JSONObject
 
 internal enum class AppPage { Chat, Conversations, Memory, Providers, Artifacts, Terminal, Settings }
-internal data class UiMessage(val id: Long, val role: String, val content: String)
+internal data class UiMessage(val id: Long, val role: String, val content: String, val artifactPaths: List<String> = emptyList(), val inlineUiSpec: String = "")
 internal data class ProviderDraft(
     val id: String,
     val name: String,
@@ -196,6 +196,7 @@ class ComposeMainActivity : ComponentActivity() {
                 PersonalAiApp(
                     page = page,
                     title = pageTitle(),
+                    conversationTitle = conversationTitle,
                     modelSummary = activeProviderSummary(),
                     chats = chats,
                     providers = providerConfigs,
@@ -330,7 +331,7 @@ class ComposeMainActivity : ComponentActivity() {
         AppPage.Conversations -> "Your conversations"
         AppPage.Memory -> "Memory"
         AppPage.Providers -> "Model providers"
-        AppPage.Artifacts -> "Artifacts & Canvas"
+        AppPage.Artifacts -> "Workspace files"
         AppPage.Terminal -> "Terminal"
         AppPage.Settings -> "Settings"
     }
@@ -370,7 +371,7 @@ class ComposeMainActivity : ComponentActivity() {
         } else {
             db.messages(conversationId, 100)
         }
-        rows.forEach { message -> messages.add(UiMessage(message.id, message.role, message.content)) }
+        rows.forEach { message -> messages.add(UiMessage(message.id, message.role, message.content, message.artifactPaths, message.inlineUiSpec)) }
         if (pendingSearchMessageId > 0L) scrollTargetMessageId = pendingSearchMessageId
         pendingSearchMessageId = -1L
         refreshChats()
@@ -620,6 +621,8 @@ class ComposeMainActivity : ComponentActivity() {
         streamText = ""
         statusText = "Preparing Nimble…"
         inlineError = ""
+        val createdArtifactPaths = linkedSetOf<String>()
+        var inlineUiSpec = ""
         agentJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 val result = agentBackend.runtime.run(provider, targetConversationId, userText, onEvent = { event ->
@@ -635,6 +638,12 @@ class ComposeMainActivity : ComponentActivity() {
                             is AgentEvent.ToolStarted -> statusText = "Using " + event.call.name + "…"
                             is AgentEvent.ToolCompleted -> {
                                 statusText = "Finished " + event.call.name
+                                if (event.call.name == "workspace_write") {
+                                    event.call.arguments.optString("path").trim().takeIf { it.isNotEmpty() }?.let(createdArtifactPaths::add)
+                                }
+                                if (event.call.name == "present_ui") {
+                                    inlineUiSpec = event.output
+                                }
                                 if (event.call.name in setOf("workspace_write", "workspace_mkdir", "terminal_exec")) {
                                     refreshArtifacts()
                                 }
@@ -646,7 +655,7 @@ class ComposeMainActivity : ComponentActivity() {
                     }
                 })
                 withContext(Dispatchers.Main) {
-                    db.addMessage(targetConversationId, "assistant", result.answer)
+                    db.addMessage(targetConversationId, "assistant", result.answer, createdArtifactPaths.toList(), inlineUiSpec)
                     refreshArtifacts()
                     if (conversationId == targetConversationId) refreshMessages()
                     refreshChats()
