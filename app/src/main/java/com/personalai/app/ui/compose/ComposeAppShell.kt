@@ -29,6 +29,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.*
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun PersonalAiComposeTheme(lightTheme: Boolean, content: @Composable () -> Unit) {
@@ -473,47 +474,72 @@ internal fun ChatPage(
             }
         }
     } else {
-        LazyColumn(
-            state = listState, modifier = modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
-            verticalArrangement = Arrangement.spacedBy(22.dp)
-        ) {
-            items(messages, key = { it.id }) { message ->
-                MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage, onOpenArtifact)
+        val coroutineScope = rememberCoroutineScope()
+        val showScrollToBottom by remember(listState) {
+            derivedStateOf {
+                val layout = listState.layoutInfo
+                val lastVisible = layout.visibleItemsInfo.lastOrNull()?.index ?: -1
+                layout.totalItemsCount > 0 && lastVisible < layout.totalItemsCount - 1
             }
-            if (isStreaming) {
-                item(key = "streaming-assistant") {
-                    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(assistantName, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
-                        if (streamText.isBlank()) {
-                            Row(verticalAlignment = Alignment.CenterVertically) {
-                                CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                                Spacer(Modifier.width(10.dp))
-                                Text("Thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+        }
+        Box(modifier = modifier.fillMaxSize()) {
+            LazyColumn(
+                state = listState, modifier = Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(22.dp)
+            ) {
+                items(messages, key = { it.id }) { message ->
+                    MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage, onOpenArtifact)
+                }
+                if (isStreaming) {
+                    item(key = "streaming-assistant") {
+                        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Text(assistantName, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
+                            if (streamText.isBlank()) {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Thinking…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                                }
+                            } else {
+                                MarkdownContent(streamText)
                             }
-                        } else {
-                            MarkdownContent(streamText)
+                        }
+                    }
+                } else if (isPreparing) {
+                    item(key = "preparing") {
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
+                            Spacer(Modifier.width(10.dp))
+                            Text("Preparing context…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
                         }
                     }
                 }
-            } else if (isPreparing) {
-                item(key = "preparing") {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        CircularProgressIndicator(Modifier.size(18.dp), strokeWidth = 2.dp)
-                        Spacer(Modifier.width(10.dp))
-                        Text("Preparing context…", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 13.sp)
+                if (inlineError.isNotBlank()) item(key = "inline-error") {
+                    Text(inlineError, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
+                }
+                if (statusText.isNotBlank()) item(key = "status") {
+                    Text(statusText, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                }
+            }
+            if (showScrollToBottom) {
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    shadowElevation = 4.dp,
+                    modifier = Modifier.align(Alignment.BottomCenter).padding(bottom = 10.dp).size(42.dp)
+                        .clickable {
+                            val lastItem = (listState.layoutInfo.totalItemsCount - 1).coerceAtLeast(0)
+                            coroutineScope.launch { listState.animateScrollToItem(lastItem) }
+                        }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(Icons.Default.KeyboardArrowDown, "Scroll to latest message", modifier = Modifier.size(25.dp))
                     }
                 }
             }
-            if (inlineError.isNotBlank()) item(key = "inline-error") {
-                Text(inlineError, color = MaterialTheme.colorScheme.error, fontSize = 13.sp)
-            }
-            if (statusText.isNotBlank()) item(key = "status") {
-                Text(statusText, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-            }
         }
-    }
-}
+    }}
 
 @Composable
 private fun MessageRow(
