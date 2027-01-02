@@ -489,7 +489,7 @@ internal fun ChatPage(
                 verticalArrangement = Arrangement.spacedBy(22.dp)
             ) {
                 items(messages, key = { it.id }) { message ->
-                    MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage, onOpenArtifact)
+                    MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage, onPrompt, onOpenArtifact)
                 }
                 if (isStreaming) {
                     item(key = "streaming-assistant") {
@@ -548,6 +548,7 @@ private fun MessageRow(
     onCopy: (String) -> Unit,
     onRegenerate: (Long) -> Unit,
     onEdit: (Long, String) -> Unit,
+    onPrompt: (String) -> Unit,
     onOpenArtifact: (String) -> Unit
 ) {
     if (message.role == "user") {
@@ -598,6 +599,14 @@ private fun MessageRow(
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
             MarkdownContent(message.content)
+            if (message.inlineUiSpec.isNotBlank()) {
+                InlineUiRenderer(
+                    specJson = message.inlineUiSpec,
+                    onPrompt = onPrompt,
+                    onOpenArtifact = onOpenArtifact,
+                    modifier = Modifier.padding(top = 6.dp)
+                )
+            }
             if (message.artifactPaths.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
                     Text("Created files", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
