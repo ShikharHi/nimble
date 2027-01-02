@@ -51,7 +51,7 @@ internal fun PersonalAiComposeTheme(lightTheme: Boolean, content: @Composable ()
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 internal fun PersonalAiApp(
-    page: AppPage, title: String, modelSummary: String,
+    page: AppPage, title: String, conversationTitle: String, modelSummary: String,
     chats: List<AppDb.Conversation>, providers: List<ApiConfig>, activeProviderId: String,
     memoryItems: List<AppDb.Memory>, memoryRecallEnabled: Boolean, automaticMemoryEnabled: Boolean,
     semanticMemoryEnabled: Boolean, embeddingModelInstalled: Boolean, memoryStatus: String,
@@ -114,7 +114,7 @@ internal fun PersonalAiApp(
         gesturesEnabled = true,
         drawerContent = {
             ModalDrawerSheet(
-                modifier = Modifier.widthIn(max = 340.dp).fillMaxHeight(),
+                modifier = Modifier.widthIn(max = 300.dp).fillMaxHeight(),
                 drawerContainerColor = MaterialTheme.colorScheme.surface
             ) {
                 DrawerContent(
@@ -132,7 +132,7 @@ internal fun PersonalAiApp(
                 TopAppBar(
                     title = {
                         Column {
-                            Text(title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1)
+                            Text(if (page == AppPage.Chat) conversationTitle.ifBlank { "New conversation" } else title, fontSize = 16.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
                             if (page == AppPage.Chat) Text(
                                 modelSummary, color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis
@@ -568,7 +568,6 @@ private fun MessageRow(
         )
     } else {
         Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(assistantName, color = MaterialTheme.colorScheme.primary, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
             MarkdownContent(message.content)
             if (message.artifactPaths.isNotEmpty()) {
                 Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
