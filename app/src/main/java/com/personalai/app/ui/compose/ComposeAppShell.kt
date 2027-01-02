@@ -476,7 +476,7 @@ internal fun ChatPage(
             verticalArrangement = Arrangement.spacedBy(22.dp)
         ) {
             items(messages, key = { it.id }) { message ->
-                MessageRow(message, assistantName, onCopyMessage, onRegenerateMessage, onEditMessage, onOpenArtifact)
+                MessageRow(message, onCopyMessage, onRegenerateMessage, onEditMessage, onOpenArtifact)
             }
             if (isStreaming) {
                 item(key = "streaming-assistant") {
@@ -515,7 +515,6 @@ internal fun ChatPage(
 @Composable
 private fun MessageRow(
     message: UiMessage,
-    assistantName: String,
     onCopy: (String) -> Unit,
     onRegenerate: (Long) -> Unit,
     onEdit: (Long, String) -> Unit,
