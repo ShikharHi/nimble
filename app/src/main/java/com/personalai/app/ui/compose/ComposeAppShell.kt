@@ -539,7 +539,8 @@ internal fun ChatPage(
                 }
             }
         }
-    }}
+    }
+}
 
 @Composable
 private fun MessageRow(
