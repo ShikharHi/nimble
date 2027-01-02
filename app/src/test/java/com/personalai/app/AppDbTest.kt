@@ -23,6 +23,15 @@ class AppDbTest {
         assertEquals("Plan my study schedule",db.conversations(true).first().title)
         assertEquals(listOf("user","assistant"),db.messages(id,20).map{it.role})
     }
+    @Test fun assistantArtifactPathsPersistWithTheirMessage() {
+        val id = db.createConversation()
+        val messageId = db.addMessage(id, "assistant", "I created the files.", listOf("docs/plan.md", "src/Main.kt"))
+
+        val loaded = db.messages(id, 20).single()
+        assertEquals(messageId, loaded.id)
+        assertEquals(listOf("docs/plan.md", "src/Main.kt"), loaded.artifactPaths)
+        assertEquals(listOf("docs/plan.md", "src/Main.kt"), db.messagesAroundMessage(id, messageId, 0, 0).single().artifactPaths)
+    }
     @Test fun replaceLastMessageReplacesOnlyThePreviousTurn() {
         val id=db.createConversation(); db.addMessage(id,"user","Question"); db.addMessage(id,"assistant","Old answer")
         db.replaceLastMessage(id,"assistant","New answer")
@@ -111,6 +120,7 @@ class AppDbTest {
         val legacy=android.database.sqlite.SQLiteDatabase.openOrCreateDatabase(context.getDatabasePath("personal_ai.db"),null)
         legacy.execSQL("CREATE TABLE memories (id INTEGER PRIMARY KEY AUTOINCREMENT, category TEXT NOT NULL, content TEXT NOT NULL, source_id TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)")
         legacy.execSQL("CREATE TABLE conversations (id TEXT PRIMARY KEY, title TEXT NOT NULL, summary TEXT NOT NULL DEFAULT '', pinned INTEGER NOT NULL DEFAULT 0, archived INTEGER NOT NULL DEFAULT 0, updated_at INTEGER NOT NULL)")
+        legacy.execSQL("CREATE TABLE messages (id INTEGER PRIMARY KEY AUTOINCREMENT, conversation_id TEXT NOT NULL REFERENCES conversations(id) ON DELETE CASCADE, role TEXT NOT NULL, content TEXT NOT NULL, created_at INTEGER NOT NULL)")
         legacy.execSQL("INSERT INTO memories(category,content,source_id,updated_at) VALUES('Personal','Existing fact','legacy',1)")
         legacy.version=1; legacy.close(); db=AppDb(context)
         assertEquals("Existing fact",db.memories(null).first().content)
