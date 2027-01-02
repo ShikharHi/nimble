@@ -26,6 +26,7 @@ class AgentBackend(
         register(ListWorkspaceTool(workspace))
         register(ReadWorkspaceFileTool(workspace))
         register(WriteWorkspaceFileTool(workspace))
+        register(PresentUiTool())
         register(CreateWorkspaceDirectoryTool(workspace))
         register(SearchMemoryTool(memoryRepository))
         register(SaveMemoryTool(memoryRepository, queryEmbedding))
